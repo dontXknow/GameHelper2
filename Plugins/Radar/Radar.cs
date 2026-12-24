@@ -542,10 +542,7 @@ namespace Radar
 
             if (drawLargeMap)
             {
-                if (this.largeMapDiagonalLength <= 0)
-                {
-                    this.UpdateLargeMapDetails();
-                }
+                this.UpdateLargeMapDetails();
 
                 var largeMapRealCenter = largeMap.Center + largeMap.Shift + largeMap.DefaultShift;
                 // Calibrated biases baked in so LargeMapXOffset/LargeMapYOffset default to 0.
@@ -575,10 +572,7 @@ namespace Radar
 
             if (miniMap.IsVisible)
             {
-                if (this.miniMapDiagonalLength <= 0)
-                {
-                    this.UpdateMiniMapDetails();
-                }
+                this.UpdateMiniMapDetails();
 
                 Helper.DiagonalLength = this.miniMapDiagonalLength;
                 // Calibrated baseline baked in so MiniMapZoomMultiplier = 1.0 produces correct placement.
@@ -1149,7 +1143,7 @@ namespace Radar
 
                     this.DrawIconAtTgtLocations(fgDraw, mapCenter, trackingPos, trackingHeight, tgtKV.Value, runestoneIcon, iconSizeMultiplier, shiftUp: true);
                 }
-                else if (this.Settings.BossArenaTgts.ContainsKey(tgtKV.Key))
+                else if (this.IsBossArenaTile(tgtKV.Key, tgtKV.Value))
                 {
                     if (!this.Settings.BossIcons.TryGetValue("Boss Arena", out var bossIcon))
                     {
@@ -1168,6 +1162,18 @@ namespace Radar
                     this.DrawIconAtTgtLocations(fgDraw, mapCenter, trackingPos, trackingHeight, tgtKV.Value, stairsIcon, iconSizeMultiplier);
                 }
             }
+        }
+
+        private bool IsBossArenaTile(string key, List<Vector2> locations)
+        {
+            if (!this.Settings.BossArenaTgts.ContainsKey(key))
+                return false;
+
+            // Reused woodland tiles can mark ordinary terrain. Only route to a unique position.
+            if (!key.StartsWith("Metadata/Terrain/Woods/", StringComparison.Ordinal))
+                return true;
+
+            return locations.Count > 0 && locations.TrueForAll(position => position == locations[0]);
         }
 
         private void DrawIconAtTgtLocations(
@@ -2005,7 +2011,7 @@ namespace Radar
                 {
                     this.Settings.RunestoneIcons.TryGetValue("Runestones", out tileIcon);
                 }
-                else if (this.Settings.BossArenaTgts.ContainsKey(tgtKV.Key))
+                else if (this.IsBossArenaTile(tgtKV.Key, tgtKV.Value))
                 {
                     this.Settings.BossIcons.TryGetValue("Boss Arena", out tileIcon);
                 }

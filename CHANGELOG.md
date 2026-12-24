@@ -5,6 +5,21 @@ Path of Exile 2. Game patch numbers in the entries refer to the targeted game ve
 
 Sections marked **For plugin devs** cover plugin APIs, compatibility and tooling.
 
+## [Local 3.0.12] - 2026-12-24
+
+- Merged [Gordin 3.0.12](https://github.com/Gordin/GameHelper2/commit/179a0a0e197bc76e9c931f68eb867c8c67145df3)
+  for PoE 2 1.0.1. Retained local input priority, Barrage rules, diagnostics,
+  entity validation and delayed area-change handling.
+- Integrated map discovery and Radar viewport refresh from
+  [oqpsk](https://github.com/oqpsk/GameHelper2/commit/6178cfe), including
+  regression checks for keyboard/controller switches and HUD rebuilds.
+- Applied [JoongDa's Radar fix](https://github.com/JoongDa/Ex2Ex/commit/53a5b53)
+  to skip ambiguous woodland boss markers and routes.
+- Integrated [spiderowl's monster queries](https://github.com/spiderowl/GameHelper2/commit/e0aecde)
+  (2d91943 and e0aecde). The queries run only when a rule requests them.
+- Updated the reader and profile checks and included SkiaSharp licenses and
+  the PoBCompare worker in the Windows package.
+
 ## [3.0.12] - 2026-12-24
 
 ### Path of Exile 2 1.0.1
@@ -394,7 +409,7 @@ from [their GameHelper2 fork](https://github.com/yokkenUA/GameHelper2).
 - **Atlas2 ritual routes.** Added missing tower classifications for Mesa,
   Bluff, Alpine Ridge, and Sinking Spire so they cannot appear in ritual routes.
 
-## [Unreleased]
+## [Local 2.8.0 changes]
 
 ### Fixed
 

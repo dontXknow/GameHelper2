@@ -14,7 +14,7 @@ $package = New-Item -ItemType Directory -Path (Join-Path $staging 'GameHelper') 
 $required = @(
     'GameHelper.exe', 'GameHelper.dll', 'GameHelper.deps.json', 'GameHelper.runtimeconfig.json',
     'Launcher.exe', 'Launcher.dll', 'Launcher.deps.json', 'Launcher.runtimeconfig.json',
-    'GameOffsets.dll', 'cimgui.dll'
+    'GameOffsets.dll', 'cimgui.dll', 'SkiaSharp.dll', 'libSkiaSharp.dll'
 )
 foreach ($file in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $build $file) -PathType Leaf)) {
@@ -25,7 +25,7 @@ Get-ChildItem -LiteralPath $build -File | Where-Object {
     $_.Name -in $required -or $_.Extension -in '.dll', '.pdb'
 } | Copy-Item -Destination $package.FullName
 
-foreach ($directory in 'fonts', 'Localization') {
+foreach ($directory in 'fonts', 'Localization', 'licenses') {
     Copy-Item -LiteralPath (Join-Path $build $directory) -Destination $package.FullName -Recurse
 }
 
@@ -49,6 +49,13 @@ foreach ($project in $plugins) {
         $assets = Join-Path $source $directory
         if (Test-Path -LiteralPath $assets -PathType Container) {
             Copy-Item -LiteralPath $assets -Destination $destination.FullName -Recurse
+        }
+    }
+
+    if ($plugin -eq 'PoBCompare') {
+        $worker = New-Item -ItemType Directory -Path (Join-Path $destination.FullName 'Worker') -Force
+        foreach ($file in 'PobWorker.exe', 'PobWorker.dll', 'PobWorker.deps.json', 'PobWorker.runtimeconfig.json', 'compare.lua', 'gear.lua') {
+            Copy-Item -LiteralPath (Join-Path $source "Worker/$file") -Destination $worker.FullName
         }
     }
 

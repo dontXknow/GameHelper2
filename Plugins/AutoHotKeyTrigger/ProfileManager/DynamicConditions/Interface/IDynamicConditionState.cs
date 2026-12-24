@@ -83,6 +83,12 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions.Interface
         /// <inheritdoc cref="OuterCircleFriendlyMonsterCount"/>
         int FriendlyMonsterCount { get; }
 
+        /// <summary>Enumerates nearby hostile monsters only when a rule asks for them.</summary>
+        IEnumerable<MonsterInfo> Monsters();
+
+        /// <summary>Gets nearby friendly monsters for per-monster queries.</summary>
+        IEnumerable<MonsterInfo> FriendlyMonsters { get; }
+
         /// <summary>
         ///     Calculates the number of nearby monsters given a rarity selector
         /// </summary>

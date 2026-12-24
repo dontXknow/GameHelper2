@@ -154,6 +154,12 @@ namespace RuntimeCheck
                 checkedExpressions++;
             }
             results.Add($"{(hasStoredSettings ? "Stored" : "Default")} settings deserialize and {checkedExpressions} distinct expressions compile; expressions were not executed");
+            foreach (var expression in new[] { "Monsters().Any(DistanceToCursor < 100)", "FriendlyMonsters.Any(Buffs.Has(\"test\"))" })
+            {
+                var condition = Activator.CreateInstance(conditionType, expression);
+                if (function.GetValue(condition) == null) { throw new InvalidDataException($"Monster query failed: {expression}: {error.GetValue(condition)}"); }
+            }
+            results.Add("Hostile and friendly per-monster queries compile without evaluating rules");
             var roundTrip = JObject.Parse(JsonConvert.SerializeObject(settings));
             foreach (var key in new[] { "PrioritizeManualInput", "ManualInputGraceSeconds", "CurrentProfile" })
             {

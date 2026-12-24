@@ -7,11 +7,14 @@
   Sie enthält die .NET Runtime. Mit `dotnet --list-runtimes` kannst du die
   Installation prüfen. Zum Starten genügt die Runtime.
 
-Das ZIP enthält Launcher, Overlay, Fonts, Übersetzungen und die neun Plugins
+Das ZIP enthält Launcher, Overlay, Fonts, Übersetzungen und die elf Plugins
 aus der Solution. Die benötigten Bibliotheken sind enthalten, darunter
-ImGui.NET, ClickableTransparentOverlay, Vortice, ImageSharp, Newtonsoft.Json,
+ImGui.NET, ClickableTransparentOverlay, Vortice, SkiaSharp, Newtonsoft.Json,
 Dynamic LINQ und AsmResolver. NuGet-Pakete müssen für die Nutzung des ZIPs
 nicht separat installiert werden.
+
+Für PoBCompare sind der Worker und die Lua-Skripte enthalten. AutoPot und
+persönliche Profile gehören ausschließlich zu deiner lokalen Installation.
 
 ## Installation
 
