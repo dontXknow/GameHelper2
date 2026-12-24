@@ -2,6 +2,8 @@
 {
     public struct StaticOffsetsPatterns
     {
+        public static readonly Pattern GameCullSizeFallback = new("GameCullSize", "48 8D 55 7F 2B 05 ^ ?? ?? ?? ??");
+
         /// <summary>
         /// To find these patterns in Ghidra press S.
         /// </summary>
@@ -63,10 +65,7 @@
             // </HowToFindIt>
             new(
                 "AreaChangeCounter",
-                // 0.5.5f: the increment still follows a call in the login-instance
-                // handler. Match the new register loads so unrelated FF 05 bytes
-                // inside other instructions cannot select the counter address.
-                "FF 05 ^ ?? ?? ?? ?? 49 8B 16 44 0F B6 8A A2 00 00 00 48 8D 4A 30"
+                "FF 05 ^ ?? ?? ?? ?? 49 8B 14 24 44 0F B6 8A"
             ),
 
             // <HowToFindIt>

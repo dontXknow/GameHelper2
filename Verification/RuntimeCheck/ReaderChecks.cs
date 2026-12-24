@@ -22,6 +22,8 @@ namespace RuntimeCheck
     internal static partial class Program
     {
         private const BindingFlags HiddenInstance = BindingFlags.Instance | BindingFlags.NonPublic;
+        private delegate IntPtr ResolveGrid(IntPtr root, ReadOnlySpan<int> path);
+        private delegate bool GetVisibleChildren(IntPtr address, out IntPtr[] children);
 
         private static void ReaderTests(string evidence)
         {
@@ -114,27 +116,31 @@ namespace RuntimeCheck
             var lootType = lootAssembly.GetType("LootValue.LootValueCore", true)!;
             var loot = Activator.CreateInstance(lootType)!;
             if (!(bool)lootType.GetMethod("EnsureReflection", HiddenInstance)!.Invoke(loot, null)!) { throw new InvalidDataException("LootValue reader initialization failed."); }
-            var readUiText = lootType.GetMethod("ReadUiElementText", HiddenInstance)!;
-            var uiAddress = buffers.Alloc(0x400);
-            var uiTextOffset = (int)lootType.GetField("UiElementTextOffset", BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
-            foreach (var uiText in new[] { "Gargantuan Mana Flask", "", "Gold" })
-            {
-                var value = new StdWString { Length = uiText.Length, Capacity = uiText.Length < 8 ? 7 : uiText.Length | 7 };
-                if (uiText.Length < 8)
-                {
-                    var inline = new byte[16]; Encoding.Unicode.GetBytes(uiText).CopyTo(inline, 0);
-                    value.Buffer = new IntPtr(BitConverter.ToInt64(inline));
-                    value.ReservedBytes = new IntPtr(BitConverter.ToInt64(inline, 8));
-                }
-                else { value.Buffer = buffers.Text(uiText); }
-                buffers.Put(uiAddress + uiTextOffset, value);
-                if ((string)readUiText.Invoke(loot, new object[] { uiAddress })! != uiText) { throw new InvalidDataException("LootValue UI text transition failed."); }
-            }
-            buffers.Put(uiAddress + uiTextOffset, new StdWString { Length = 12, Capacity = 15, Buffer = IntPtr.Zero });
-            if ((string)readUiText.Invoke(loot, new object[] { uiAddress })! != "" || session.DiagnosticKeys != 0) { throw new InvalidDataException("LootValue missing UI buffer produced a failed read."); }
-            results.Add("Original LootValue plugin reads long/inline UI text and empty transitions; missing heap buffer returns empty text without a failed read");
-
             var assembly = session.Reader.GetType().Assembly;
+            var readUiText = assembly.GetType("GameHelper.RemoteObjects.UiElement.UiElementBase", true)!
+                .GetMethod("ReadLabelText", BindingFlags.Public | BindingFlags.Static)!.CreateDelegate<Func<IntPtr, string>>();
+            var uiAddress = buffers.Alloc(0x500);
+            foreach (var uiTextOffset in new[] { 0x358, 0x490 })
+            {
+                foreach (var uiText in new[] { "Gargantuan Mana Flask", "", "Gold" })
+                {
+                    var value = new StdWString { Length = uiText.Length, Capacity = uiText.Length < 8 ? 7 : uiText.Length | 7 };
+                    if (uiText.Length < 8)
+                    {
+                        var inline = new byte[16]; Encoding.Unicode.GetBytes(uiText).CopyTo(inline, 0);
+                        value.Buffer = new IntPtr(BitConverter.ToInt64(inline));
+                        value.ReservedBytes = new IntPtr(BitConverter.ToInt64(inline, 8));
+                    }
+                    else { value.Buffer = buffers.Text(uiText); }
+                    buffers.Put(uiAddress + uiTextOffset, value);
+                    if (readUiText(uiAddress) != uiText) { throw new InvalidDataException("LootValue UI text transition failed."); }
+                }
+                buffers.Put(uiAddress + uiTextOffset, new StdWString { Length = 12, Capacity = 15, Buffer = IntPtr.Zero });
+                if (readUiText(uiAddress) != "" || session.DiagnosticKeys != 0) { throw new InvalidDataException("LootValue missing UI buffer produced a failed read."); }
+                buffers.Put(uiAddress + uiTextOffset, default(StdWString));
+            }
+            results.Add("Shared label reader accepts both UI text locations, inline/heap text and empty transitions without reading a missing buffer");
+
             using var fixtureProcess = System.Diagnostics.Process.GetCurrentProcess();
             var coreProcess = assembly.GetType("GameHelper.Core", true)!.GetProperty("Process")!.GetValue(null)!;
             coreProcess.GetType().GetProperty("Information", HiddenInstance)!.SetValue(coreProcess, fixtureProcess);
@@ -157,7 +163,7 @@ namespace RuntimeCheck
             var validationArguments = new object[] { candidateAddress, "", "" };
             if (!(bool)validateItem.Invoke(null, validationArguments)! || (string)validationArguments[1] != rewardPath) { throw new InvalidDataException("Valid Ritual item candidate was rejected."); }
 
-            // Exercise the unchanged plugin's real Ritual resolver over a small UI tree.
+            // The grid path is resolved every frame. Item readiness is checked only on rescans.
             var ritualPath = (int[])lootType.GetField("RitualRewardGridPath", BindingFlags.Static | BindingFlags.NonPublic)!.GetValue(null)!;
             var slotOffset = (int)lootType.GetField("UiElementItemAddressOffset", BindingFlags.Static | BindingFlags.NonPublic)!.GetRawConstantValue()!;
             IntPtr UiNode(params IntPtr[] children)
@@ -179,13 +185,21 @@ namespace RuntimeCheck
                 var children = new IntPtr[ritualPath[i] + 1]; children[ritualPath[i]] = uiRoot;
                 uiRoot = UiNode(children);
             }
-            var resolveRitual = lootType.GetMethod("ResolveVisibleRitualRewardGrid", HiddenInstance)!;
-            if ((IntPtr)resolveRitual.Invoke(loot, new object[] { uiRoot })! != rewardGrid) { throw new InvalidDataException("Valid Ritual grid was not found after skipping a placeholder."); }
+            var resolveGrid = lootType.GetMethod("ResolveVisibleGrid", HiddenInstance)!.CreateDelegate<ResolveGrid>(loot);
+            var tryChildren = lootType.GetMethod("TryGetVisibleChildren", HiddenInstance)!.CreateDelegate<GetVisibleChildren>(loot);
+            var hasValidTile = lootType.GetMethod("HasValidOfferTile", HiddenInstance)!.CreateDelegate<Func<IntPtr[], bool>>(loot);
+            bool HasRewardGrid()
+            {
+                var grid = resolveGrid(uiRoot, ritualPath);
+                return grid == rewardGrid && tryChildren(grid, out var tiles) && hasValidTile(tiles);
+            }
+
+            if (!HasRewardGrid()) { throw new InvalidDataException("Valid Ritual grid was not found after skipping a placeholder."); }
             candidate.EntityDetailsPtr = IntPtr.Zero; buffers.Put(candidateAddress, candidate);
-            if ((IntPtr)resolveRitual.Invoke(loot, new object[] { uiRoot })! != IntPtr.Zero) { throw new InvalidDataException("Ritual grid containing only placeholders was accepted."); }
+            if (HasRewardGrid()) { throw new InvalidDataException("Ritual grid containing only placeholders was accepted."); }
             candidate.EntityDetailsPtr = rewardDetails; buffers.Put(candidateAddress, candidate);
-            if ((IntPtr)resolveRitual.Invoke(loot, new object[] { uiRoot })! != rewardGrid || session.DiagnosticKeys != 0) { throw new InvalidDataException("Ritual grid failed to recover or generated null metadata reads."); }
-            results.Add("Original LootValue Ritual resolver skips unready item metadata, keeps valid rewards, and recovers when metadata appears; genuine nonzero failures stay diagnosed");
+            if (!HasRewardGrid() || session.DiagnosticKeys != 0) { throw new InvalidDataException("Ritual grid failed to recover or generated null metadata reads."); }
+            results.Add("LootValue Ritual resolver skips unready item metadata, keeps valid rewards, and recovers when metadata appears. Genuine nonzero failures stay diagnosed");
 
             var entityType = assembly.GetType("GameHelper.RemoteObjects.States.InGameStateObjects.Entity", true)!;
             var badDetails = new IntPtr(0x48000400000000);
@@ -256,8 +270,9 @@ namespace RuntimeCheck
             var loadingAddress = buffers.Alloc(Unsafe.SizeOf<AreaLoadingStateOffset>());
             var areaRow = buffers.Alloc(Unsafe.SizeOf<WorldAreaDatOffsets>());
             buffers.Put(areaRow, new WorldAreaDatOffsets { IdPtr = buffers.Text("MapRugosa"), NamePtr = buffers.Text("Rugosa") });
-            buffers.Put(worldAddress + 0x98, wrapper);
-            buffers.Put(loadingAddress + 0xE20, 1000u);
+            buffers.Put(worldAddress, new WorldDataOffset { WorldAreaDetailsPtr = wrapper });
+            var loadingState = new AreaLoadingStateOffset { TotalLoadingScreenTimeMs = 1000 };
+            buffers.Put(loadingAddress, loadingState);
             worldType.GetProperty("Address")!.SetValue(world, worldAddress);
             loadingType.GetProperty("Address")!.SetValue(loading, loadingAddress);
             if ((string)loadingName.GetValue(loading)! != "" || (string)worldId.GetValue(details)! != "")
@@ -265,9 +280,10 @@ namespace RuntimeCheck
                 throw new InvalidDataException("Area readers accepted an unavailable row.");
             }
 
-            buffers.Put(wrapper + 0xA0, areaRow);
-            buffers.Put(loadingAddress + 0xEA0, areaRow);
-            buffers.Put(loadingAddress + 0x770, 1);
+            buffers.Put(wrapper, new WorldAreaDetailsStruct { WorldAreaDetailsRowPtr = areaRow });
+            loadingState.CurrentAreaDetailsPtr = areaRow;
+            loadingState.IsLoading = 1;
+            buffers.Put(loadingAddress, loadingState);
             worldType.GetMethod("UpdateData", HiddenInstance)!.Invoke(world, new object[] { false });
             var updateLoading = loadingType.GetMethod("UpdateData", HiddenInstance)!;
             updateLoading.Invoke(loading, new object[] { false });
@@ -276,14 +292,16 @@ namespace RuntimeCheck
                 throw new InvalidDataException("Area row recovery or loading guard failed.");
             }
 
-            buffers.Put(loadingAddress + 0x770, 0);
+            loadingState.IsLoading = 0;
+            buffers.Put(loadingAddress, loadingState);
             updateLoading.Invoke(loading, new object[] { false });
             if ((string)loadingName.GetValue(loading)! != "Rugosa")
             {
                 throw new InvalidDataException("Area reader lost the pending transition.");
             }
 
-            buffers.Put(loadingAddress + 0xE20, 2000u);
+            loadingState.TotalLoadingScreenTimeMs = 2000;
+            buffers.Put(loadingAddress, loadingState);
             updateLoading.Invoke(loading, new object[] { false });
             var cache = (AreaLoadingStateOffset)loadingType.GetField("lastCache", HiddenInstance)!.GetValue(loading)!;
             if (cache.TotalLoadingScreenTimeMs != 2000)

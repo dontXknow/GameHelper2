@@ -312,7 +312,7 @@ namespace RuntimeCheck
             var details = ReadStruct<EntityDetails>(handle, entity.ItemBase.EntityDetailsPtr.ToInt64());
             result["PlayerPath"] = ReadWString(handle, entity.ItemBase.EntityDetailsPtr.ToInt64() + (int)Marshal.OffsetOf<EntityDetails>(nameof(EntityDetails.name)), details.name);
             var lookup = ReadStruct<ComponentLookUpStruct>(handle, details.ComponentLookUpPtr.ToInt64());
-            var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex.Data, 64);
+            var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex, 64);
             var pointers = ReadVector<IntPtr>(handle, entity.ItemBase.ComponentListPtr, 64);
             var components = new Dictionary<string, long>();
             foreach (var item in names)
@@ -402,7 +402,7 @@ namespace RuntimeCheck
                     if (items.Count < 40 && (path.Contains("Items", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/WorldItem", StringComparison.Ordinal)))
                     {
                         var lookup = ReadStruct<ComponentLookUpStruct>(handle, details.ComponentLookUpPtr.ToInt64());
-                        var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex.Data, 64);
+                        var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex, 64);
                         var pointers = ReadVector<IntPtr>(handle, entity.ItemBase.ComponentListPtr, 64);
                         var components = new Dictionary<string, long>();
                         foreach (var entry in names)
@@ -416,7 +416,7 @@ namespace RuntimeCheck
                             var item = ReadStruct<ItemStruct>(handle, itemAddress);
                             var itemDetails = ReadStruct<EntityDetails>(handle, item.EntityDetailsPtr.ToInt64());
                             var itemLookup = ReadStruct<ComponentLookUpStruct>(handle, itemDetails.ComponentLookUpPtr.ToInt64());
-                            var itemNames = ReadVector<ComponentNameAndIndexStruct>(handle, itemLookup.ComponentsNameAndIndex.Data, 64);
+                            var itemNames = ReadVector<ComponentNameAndIndexStruct>(handle, itemLookup.ComponentsNameAndIndex, 64);
                             var itemPointers = ReadVector<IntPtr>(handle, item.ComponentListPtr, 64);
                             foreach (var entry in itemNames.Where(e => e.Index >= 0 && e.Index < itemPointers.Length && e.NamePtr != IntPtr.Zero))
                             {
