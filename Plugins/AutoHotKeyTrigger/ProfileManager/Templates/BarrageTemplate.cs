@@ -47,7 +47,7 @@ namespace AutoHotKeyTrigger.ProfileManager.Templates
         {
             try
             {
-                var state = new DynamicConditionState(Core.States.InGameStateObject);
+                var state = DynamicCondition.CurrentState;
                 ImGui.Separator();
                 ImGui.Text(AhkText.T("template.current_barrage_values", "Current Barrage values"));
                 ImGui.Text($"{AhkText.T("template.barrage_active", "Empowerment active")}: {state.BarrageIsEmpowered}");

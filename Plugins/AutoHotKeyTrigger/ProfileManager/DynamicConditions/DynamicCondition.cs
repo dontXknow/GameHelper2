@@ -71,6 +71,11 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
         }
 
         /// <summary>
+        ///     Gets the shared state snapshot used by all conditions in the current update.
+        /// </summary>
+        public static DynamicConditionState CurrentState => state.Value;
+
+        /// <summary>
         ///     Draws the ImGui widget for adding the condition.
         /// </summary>
         /// <returns>

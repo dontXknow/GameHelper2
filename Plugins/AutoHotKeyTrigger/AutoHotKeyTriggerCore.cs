@@ -175,6 +175,9 @@ namespace AutoHotKeyTrigger
         public override void DrawUI()
         {
             AhkText.Current = this.PluginText;
+            var conditionStateUpdated = false;
+
+            // Original discovery feature: controlled only by its own setting.
             if (this.Settings.ScanUniqueInvulnMarkers)
             {
                 this.ScanUniqueInvulnMarkers();
@@ -182,6 +185,8 @@ namespace AutoHotKeyTrigger
 
             if (this.Settings.DebugMode)
             {
+                DynamicCondition.UpdateState();
+                conditionStateUpdated = true;
                 ImGui.SetNextWindowSize(size, ImGuiCond.FirstUseEver);
                 if (ImGui.Begin(this.PluginText.Title("window.debug", "AHK Debug Window", "AhkDebugWindow"), ref this.Settings.DebugMode,
                     this.isDebugWindowHovered ? ImGuiWindowFlags.MenuBar : ImGuiWindowFlags.None))
@@ -213,6 +218,8 @@ namespace AutoHotKeyTrigger
                         ImGui.Separator();
                         ImGui.TextWrapped(this.PluginText.F("debug.issues", "Issues: {0}", this.debugMessage));
                     }
+
+                    this.DrawBarrageDebugUi();
                 }
 
                 ImGui.End();
@@ -224,7 +231,11 @@ namespace AutoHotKeyTrigger
                 return;
             }
 
-            DynamicCondition.UpdateState();
+            if (!conditionStateUpdated)
+            {
+                DynamicCondition.UpdateState();
+            }
+
             if (this.ShouldExecuteAutoQuit ||
                 (this.Settings.EnableAutoQuitKey &&
                 Utils.IsKeyPressedAndNotTimeout(this.Settings.AutoQuitKey, 200)))
@@ -294,6 +305,52 @@ namespace AutoHotKeyTrigger
                 rule.Execute(this.DebugLog);
             }
         }
+
+        private void DrawBarrageDebugUi()
+        {
+            if (!ImGui.CollapsingHeader(this.PluginText.Title(
+                    "debug.barrage_tracker",
+                    "Barrage / Frenzy Tracker",
+                    "AhkBarrageTracker")))
+            {
+                return;
+            }
+
+            try
+            {
+                var state = DynamicCondition.CurrentState;
+                ImGui.Text($"{this.PluginText.T("debug.barrage_should_use", "ShouldUseBarrage(1)")}: {state.ShouldUseBarrage(1)}");
+                ImGui.Text($"{this.PluginText.T("template.barrage_active", "Empowerment active")}: {state.BarrageIsEmpowered}");
+                ImGui.Text($"{this.PluginText.T("template.barrage_ready", "Cooldown ready")}: {state.BarrageIsUsable}");
+                ImGui.Text($"{this.PluginText.T("template.current_frenzy_charges", "Current Frenzy Charges")}: {state.BarrageCurrentFrenzyCharges} ({state.BarrageFrenzyChargeSource})");
+                ImGui.Text($"{this.PluginText.T("debug.frenzy_stat", "Direct player stat")}: {FormatOptionalDiagnosticValue(state.BarrageFrenzyChargesFromStats)}");
+                ImGui.Text($"{this.PluginText.T("debug.frenzy_removable_stat", "Removable-charge stat")}: {FormatOptionalDiagnosticValue(state.BarrageRemovableFrenzyChargesFromStats)}");
+                ImGui.Text($"{this.PluginText.T("debug.frenzy_buff", "Status-effect stack")}: {state.BarrageFrenzyChargesFromBuff}");
+                ImGui.Text($"{this.PluginText.T("template.empowered_frenzy_charges", "Charges used for active empowerment")}: {state.BarrageEmpoweredFrenzyCharges}");
+                ImGui.Text($"{this.PluginText.T("debug.frenzy_removed", "Effective removed-charge stat")}: {state.BarrageEffectiveRemovedFrenzyCharges}");
+                ImGui.Text($"{this.PluginText.T("debug.frenzy_consumed_recently", "Consumed-recently stat")}: {state.BarrageFrenzyChargesConsumedRecently}");
+                ImGui.Text($"{this.PluginText.T("template.barrage_upgrade", "Stronger recast available")}: {state.BarrageUpgradeAvailable}");
+
+                foreach (var (skillName, details) in state.ActiveSkills
+                             .Where(x => x.Key.Contains("barrage", StringComparison.OrdinalIgnoreCase)))
+                {
+                    var usable = state.PlayerSkillIsUseable.Contains(skillName);
+                    ImGui.TextWrapped(
+                        $"{this.PluginText.T("debug.barrage_skill", "Barrage skill")}: {skillName} | " +
+                        $"UseStage={details.UseStage}, TotalUses={details.TotalUses}, " +
+                        $"CooldownMs={details.TotalCooldownTimeInMs}, Usable={usable}");
+                }
+            }
+            catch (Exception ex) when (ex is NullReferenceException or InvalidOperationException)
+            {
+                ImGui.TextDisabled(this.PluginText.T(
+                    "template.barrage_no_player",
+                    "Enter the game to display the current Barrage values."));
+            }
+        }
+
+        private static string FormatOptionalDiagnosticValue(int value) =>
+            value < 0 ? "not present" : value.ToString();
 
         /// <summary>
         ///     Discovery helper: once per second, scans nearby Unique/boss monsters and logs any

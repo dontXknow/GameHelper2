@@ -37,6 +37,8 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
         private static bool previousBarrageUsable;
         private static int previousFrenzyCharges;
         private static int activeBarrageFrenzyCharges;
+        private static int recentPeakFrenzyCharges;
+        private static DateTime recentPeakFrenzyChargesAt = DateTime.MinValue;
 
         [DllImport("user32.dll")]
         private static extern short GetAsyncKeyState(int virtualKey);
@@ -106,11 +108,23 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
                     out var barrageIsEmpowered,
                     out var barrageIsUsable,
                     out var currentFrenzyCharges,
-                    out var empoweredFrenzyCharges);
+                    out var empoweredFrenzyCharges,
+                    out var frenzyChargesFromStats,
+                    out var removableFrenzyChargesFromStats,
+                    out var frenzyChargesFromBuff,
+                    out var effectiveRemovedFrenzyCharges,
+                    out var frenzyChargesConsumedRecently,
+                    out var frenzyChargeSource);
                 this.BarrageIsEmpowered = barrageIsEmpowered;
                 this.BarrageIsUsable = barrageIsUsable;
                 this.BarrageCurrentFrenzyCharges = currentFrenzyCharges;
                 this.BarrageEmpoweredFrenzyCharges = empoweredFrenzyCharges;
+                this.BarrageFrenzyChargesFromStats = frenzyChargesFromStats;
+                this.BarrageRemovableFrenzyChargesFromStats = removableFrenzyChargesFromStats;
+                this.BarrageFrenzyChargesFromBuff = frenzyChargesFromBuff;
+                this.BarrageEffectiveRemovedFrenzyCharges = effectiveRemovedFrenzyCharges;
+                this.BarrageFrenzyChargesConsumedRecently = frenzyChargesConsumedRecently;
+                this.BarrageFrenzyChargeSource = frenzyChargeSource;
                 this.BarrageUpgradeAvailable = barrageIsEmpowered &&
                                                currentFrenzyCharges > empoweredFrenzyCharges;
 
@@ -143,6 +157,38 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
         ///     Gets a value indicating whether Barrage currently empowers the next attack.
         /// </summary>
         public bool BarrageIsEmpowered { get; }
+
+        /// <summary>
+        ///     Gets the current Frenzy Charge value reported by the player's Stats component.
+        ///     A value of -1 means that the stat was not present in the current snapshot.
+        /// </summary>
+        public int BarrageFrenzyChargesFromStats { get; private set; } = -1;
+
+        /// <summary>
+        ///     Gets the current removable Frenzy Charge value reported by the player's Stats component.
+        ///     A value of -1 means that the stat was not present in the current snapshot.
+        /// </summary>
+        public int BarrageRemovableFrenzyChargesFromStats { get; private set; } = -1;
+
+        /// <summary>
+        ///     Gets the largest Frenzy Charge stack reported by a frenzy_charge status effect.
+        /// </summary>
+        public int BarrageFrenzyChargesFromBuff { get; private set; }
+
+        /// <summary>
+        ///     Gets the game's effective removed Frenzy Charge count stat.
+        /// </summary>
+        public int BarrageEffectiveRemovedFrenzyCharges { get; private set; }
+
+        /// <summary>
+        ///     Gets the game's recently consumed Frenzy Charge count stat.
+        /// </summary>
+        public int BarrageFrenzyChargesConsumedRecently { get; private set; }
+
+        /// <summary>
+        ///     Gets the source selected for the current Frenzy Charge value.
+        /// </summary>
+        public string BarrageFrenzyChargeSource { get; private set; } = "none";
 
         /// <summary>
         ///     Gets a value indicating whether Barrage is currently off cooldown.
@@ -373,26 +419,45 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
             out bool isEmpowered,
             out bool isUsable,
             out int currentCharges,
-            out int empoweredCharges)
+            out int empoweredCharges,
+            out int frenzyChargesFromStats,
+            out int removableFrenzyChargesFromStats,
+            out int frenzyChargesFromBuff,
+            out int effectiveRemovedFrenzyCharges,
+            out int frenzyChargesConsumedRecently,
+            out string frenzyChargeSource)
         {
             isEmpowered = buffs?.StatusEffects.Keys.Any(IsBarrageBuffName) == true;
-            currentCharges = buffs?.StatusEffects
-                .Where(x => IsFrenzyChargeBuffName(x.Key))
-                .Select(x => Math.Max(0, (int)x.Value.Charges))
-                .DefaultIfEmpty(0)
-                .Max() ?? 0;
+            var buffCharges = GetFrenzyChargeBuffCount(buffs);
+
+            var frenzyStat = TryGetPlayerStat(stats, GameStats.current_frenzy_charges);
+            var removableFrenzyStat = TryGetPlayerStat(stats, GameStats.current_removable_frenzy_charges);
+
+            // current_frenzy_charges is the same direct value used by PlayerBuffBar. The status-effect
+            // stack is retained as a fallback because some game states temporarily omit the stat.
+            currentCharges = Math.Max(0, frenzyStat ?? buffCharges);
+            frenzyChargesFromStats = frenzyStat ?? -1;
+            removableFrenzyChargesFromStats = removableFrenzyStat ?? -1;
+            frenzyChargesFromBuff = buffCharges;
+            frenzyChargeSource = frenzyStat.HasValue
+                ? "player stat"
+                : buffs?.StatusEffects.Keys.Any(IsFrenzyChargeBuffName) == true
+                    ? "status-effect buff"
+                    : "none";
 
             var hasBarrageSkill = actor?.ActiveSkills.Keys.Any(IsBarrageSkillName) == true;
             isUsable = hasBarrageSkill && actor!.IsSkillUsable.Any(IsBarrageSkillName);
 
-            var reportedConsumedCharges = 0;
-            if (stats != null)
-            {
-                stats.StatsChangedByBuffAndActions.TryGetValue(
-                    GameStats.effective_removed_frenzy_charges_count,
-                    out reportedConsumedCharges);
-                reportedConsumedCharges = Math.Max(0, reportedConsumedCharges);
-            }
+            var effectiveRemovedCharges = Math.Max(
+                0,
+                TryGetPlayerStat(stats, GameStats.effective_removed_frenzy_charges_count) ?? 0);
+            var consumedRecentlyCharges = Math.Max(
+                0,
+                TryGetPlayerStat(stats, GameStats.number_of_frenzy_charges_consumed_recently) ?? 0);
+            effectiveRemovedFrenzyCharges = effectiveRemovedCharges;
+            frenzyChargesConsumedRecently = consumedRecentlyCharges;
+            var reportedConsumedCharges = Math.Max(effectiveRemovedCharges, consumedRecentlyCharges);
+            var now = DateTime.UtcNow;
 
             lock (BarrageStateLock)
             {
@@ -403,6 +468,8 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
                     previousBarrageEmpowered = isEmpowered;
                     previousBarrageUsable = isUsable;
                     previousFrenzyCharges = currentCharges;
+                    recentPeakFrenzyCharges = currentCharges;
+                    recentPeakFrenzyChargesAt = now;
                     activeBarrageFrenzyCharges = isEmpowered
                         ? Math.Max(currentCharges, reportedConsumedCharges)
                         : 0;
@@ -410,15 +477,36 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
                     return;
                 }
 
+                if ((now - recentPeakFrenzyChargesAt).TotalSeconds > 3 ||
+                    currentCharges > recentPeakFrenzyCharges)
+                {
+                    recentPeakFrenzyCharges = currentCharges;
+                    recentPeakFrenzyChargesAt = now;
+                }
+
                 // Barrage always starts a cooldown when used. This transition also catches a
                 // recast that replaces an existing Barrage buff without the buff disappearing.
                 var barrageWasJustUsed = previousBarrageUsable && !isUsable;
                 var empowermentJustAppeared = !previousBarrageEmpowered && isEmpowered;
-                if (barrageWasJustUsed || empowermentJustAppeared)
+                if (barrageWasJustUsed)
                 {
                     activeBarrageFrenzyCharges = Math.Max(
-                        previousFrenzyCharges,
+                        Math.Max(previousFrenzyCharges, recentPeakFrenzyCharges),
                         reportedConsumedCharges);
+                    recentPeakFrenzyCharges = currentCharges;
+                    recentPeakFrenzyChargesAt = now;
+                }
+                else if (empowermentJustAppeared)
+                {
+                    // The visual buff can arrive one or more updates after the cooldown starts.
+                    // Never replace the already captured pre-use count with a smaller regenerated count.
+                    activeBarrageFrenzyCharges = Math.Max(
+                        activeBarrageFrenzyCharges,
+                        Math.Max(
+                            Math.Max(previousFrenzyCharges, recentPeakFrenzyCharges),
+                            reportedConsumedCharges));
+                    recentPeakFrenzyCharges = currentCharges;
+                    recentPeakFrenzyChargesAt = now;
                 }
                 else if (!isEmpowered)
                 {
@@ -437,6 +525,28 @@ namespace AutoHotKeyTrigger.ProfileManager.DynamicConditions
                 empoweredCharges = activeBarrageFrenzyCharges;
             }
         }
+
+        private static int? TryGetPlayerStat(Stats? stats, GameStats stat)
+        {
+            if (stats?.StatsChangedByBuffAndActions.TryGetValue(stat, out var value) == true)
+            {
+                return value;
+            }
+
+            if (stats?.StatsChangedByItems.TryGetValue(stat, out value) == true)
+            {
+                return value;
+            }
+
+            return null;
+        }
+
+        private static int GetFrenzyChargeBuffCount(Buffs? buffs) =>
+            buffs?.StatusEffects
+                .Where(x => IsFrenzyChargeBuffName(x.Key))
+                .Select(x => Math.Max(0, (int)x.Value.Charges))
+                .DefaultIfEmpty(0)
+                .Max() ?? 0;
 
         private static bool IsBarrageBuffName(string name) =>
             name.Equals("empower_barrage_visual", StringComparison.OrdinalIgnoreCase) ||
