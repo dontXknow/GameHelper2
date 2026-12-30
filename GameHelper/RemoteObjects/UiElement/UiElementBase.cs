@@ -8,6 +8,7 @@ namespace GameHelper.RemoteObjects.UiElement
     using System.Diagnostics.CodeAnalysis;
     using System.Numerics;
     using GameHelper.Cache;
+    using GameOffsets.Natives;
     using GameOffsets.Objects.UiElement;
     using ImGuiNET;
     using Ui;
@@ -55,10 +56,61 @@ namespace GameHelper.RemoteObjects.UiElement
             }
         }
 
+        /// <summary>Creates a cached parent from the same snapshot that passed validation.</summary>
+        internal UiElementBase(IntPtr address, UiElementParents parents, UiElementBaseOffset snapshot)
+            : base(address, true, true)
+        {
+            this.parents = parents;
+            this.UpdateData(snapshot, true);
+        }
+
         /// <summary>
         ///     Gets the scale factor of the UiElement (ratio of the current UiElement's height to the base UiElement's height).
         /// </summary>
         public float Scale => this.positionModifier.X;
+
+        /// <summary>Reads the current text of a game label, returning an empty string if unavailable.</summary>
+        public static string ReadLabelText(IntPtr labelAddress)
+        {
+            if (labelAddress == IntPtr.Zero)
+            {
+                return string.Empty;
+            }
+
+            // Both strings hold label text on the 1.0 login screen. Some in-area labels
+            // previously populated only the second string (e.g. the Expedition counter).
+            var text = ReadLabelString(labelAddress + 0x358);
+            return text.Length > 0 ? text : ReadLabelString(labelAddress + 0x490);
+        }
+
+        /// <summary>Reads the raw 32-bit color on a text label, including its alpha byte.</summary>
+        public static uint? ReadLabelColor(IntPtr labelAddress)
+        {
+            return labelAddress != IntPtr.Zero && Core.Process.Handle.TryReadMemory<uint>(labelAddress + 0x838, out var color)
+                ? color
+                : null;
+        }
+
+        private static string ReadLabelString(IntPtr headerAddress)
+        {
+            var reader = Core.Process.Handle;
+            if (!reader.TryReadMemory<StdWString>(headerAddress, out var header) ||
+                header.PAD_14 != 0 || header.PAD_1C != 0 || header.Length is <= 0 or > 2048 || header.Capacity < header.Length)
+            {
+                return string.Empty;
+            }
+
+            var buffer = header.Capacity < 8 ? headerAddress : header.Buffer;
+            if (buffer == IntPtr.Zero)
+            {
+                return string.Empty;
+            }
+
+            var chars = reader.ReadMemoryArray<ushort>(buffer, header.Length);
+            var text = System.Runtime.InteropServices.MemoryMarshal.Cast<ushort, char>(chars.AsSpan());
+            var terminator = text.IndexOf('\0');
+            return new string(terminator < 0 ? text : text[..terminator]);
+        }
 
         /// <summary>
         ///     Gets the position of the Ui Element w.r.t the game UI.
@@ -100,17 +152,17 @@ namespace GameHelper.RemoteObjects.UiElement
         {
             get
             {
-                if (!UiElementBaseFuncs.IsVisibleChecker(this.flags))
+                // As with position lookup, a transient cycle must not recurse indefinitely.
+                var current = this;
+                for (var depth = 0; depth < MaxParentChainDepth; depth++)
                 {
-                    return false;
-                }
-                if (this.parentAddress == IntPtr.Zero)
-                {
-                    return true;
+                    if (!UiElementBaseFuncs.IsVisibleChecker(current.flags)) return false;
+                    if (current.parentAddress == IntPtr.Zero) return true;
+                    if (!current.TryGetParent(out var parent) || parent == null) return false;
+                    current = parent;
                 }
 
-                // During transitions, parent might not be cached yet; treat as not visible rather than throw
-                return this.TryGetParent(out var parent) && parent != null && parent.IsVisible;
+                return false;
             }
         }
 
@@ -225,7 +277,7 @@ namespace GameHelper.RemoteObjects.UiElement
         /// <param name="data">UiElementBaseOffset structure read from the game memory.</param>
         /// <param name="hasAddressChanged">has the address of this object changed or not.</param>
         /// <exception cref="Exception">Throws an exception if it detects invalid UiElement.</exception>
-        protected void UpdateData(UiElementBaseOffset data, bool hasAddressChanged)
+        protected internal void UpdateData(UiElementBaseOffset data, bool hasAddressChanged)
         {
             if (data.Self != IntPtr.Zero && data.Self != this.Address)
             {

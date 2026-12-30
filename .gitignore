@@ -26,3 +26,10 @@ POE2Radar
 /Verification/CombatFix/
 /Verification/UiTextFix/
 /Verification/RitualFix/
+
+.codex
+
+# Local GameHelper signing material and generated release assets
+*.pem
+/GameHelper2_v*.manifest.json
+/GameHelper2_v*.manifest.sig

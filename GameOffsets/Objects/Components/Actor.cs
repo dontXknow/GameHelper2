@@ -8,11 +8,30 @@ namespace GameOffsets.Objects.Components
     public struct ActorOffset
     {
         [FieldOffset(0x000)] public ComponentHeader Header;
-        [FieldOffset(0x8B0)] public int AnimationId;
-        [FieldOffset(0xB08)] public StdVector ActiveSkillsPtr; // ActiveSkillStructure // take and remove skill gem.
-        [FieldOffset(0xB20)] public StdVector CooldownsPtr;
+        [FieldOffset(0x8D0)] public int AnimationId;
+        [FieldOffset(0xB28)] public StdVector ActiveSkillsPtr; // ActiveSkillStructure // take and remove skill gem.
+        [FieldOffset(0xB40)] public StdVector CooldownsPtr;
         // [FieldOffset(0xA70)] public StdVector VaalSoulsPtr;
-        [FieldOffset(0xC28)] public StdVector DeployedEntityArray; // DeployedEntityStructure
+        [FieldOffset(0xC48)] public StdVector DeployedEntityArray; // DeployedEntityStructure
+    }
+
+    [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 0x10)]
+    public struct EntityComponentEntry
+    {
+        public const int VectorOffset = 0x58;
+        [FieldOffset(0)] public ushort Id;
+        [FieldOffset(8)] public IntPtr Component;
+    }
+
+    // Packed StdMapNodeData<uint, GloryValue> starts Value at node+0x24.
+    [StructLayout(LayoutKind.Explicit, Pack = 1)]
+    public struct GloryValue
+    {
+        public const ushort ComponentId = 0xB6A6;
+        public const int MapOffset = 0x168;
+        [FieldOffset(0x04)] public IntPtr Skill;
+        [FieldOffset(0x14)] public int ActiveSkillIndex; // one-based
+        [FieldOffset(0x18)] public uint Hundredths;
     }
 
     [StructLayout(LayoutKind.Sequential, Pack = 1)]
@@ -46,12 +65,20 @@ namespace GameOffsets.Objects.Components
         [FieldOffset(0xE8)] public int TotalCooldownTimeInMs;
         //[FieldOffset(0x9C)] public int SoulsPerUse;
         //[FieldOffset(0xA0)] public int TotalVaalUses;
-        //[FieldOffset(0xB0)] public IntPtr StatsPtr;
+        [FieldOffset(0x108)] public IntPtr StatsPtr; // StatsStructInternal
         //[FieldOffset(0xB8)] public IntPtr UselessPtr3;
         //[FieldOffset(0xD8)] public StdVector LinkedSupportedGems; // according to poe.exe each support gem structure size is 0x80
     }
 
-    [StructLayout(LayoutKind.Explicit, Pack = 1)]
+    [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 0x10)]
+    public struct SkillRecharge
+    {
+        [FieldOffset(0x00)] public float Remaining;
+        [FieldOffset(0x04)] public float Duration;
+        [FieldOffset(0x08)] public float RecoveryRate;
+    }
+
+    [StructLayout(LayoutKind.Explicit, Pack = 1, Size = 0x50)]
     public struct ActiveSkillCooldown
     {
         [FieldOffset(0x00)] public int Unknown0;

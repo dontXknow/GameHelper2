@@ -10,6 +10,7 @@
   "diagnostics.slots.rejected": "Rejected candidates={0} (showing up to {1})",
   "diagnostics.slots.right_panel": "Right panel (inventory)",
   "diagnostics.slots.ritual_rewards": "Ritual rewards",
+  "diagnostics.slots.war_spoils": "War Spoils",
   "diagnostics.slots.summary": "UI elements={0}  non-zero +0x{1:X}={2}  unique pointers={3}  valid items={4}  priced={5}  visible={6}  scroll views={7}  scroll Y={8:0.0}",
   "diagnostics.slots.window_title": "LootValue Slot Diagnostics",
   "diagnostics.summary.awake_entities": "AwakeEntities={0}",
@@ -39,9 +40,11 @@
   "settings.reveal_unidentified_uniques": "Reveal unidentified uniques (by art)",
   "settings.show_inventory_overlay": "Show value over inventory items",
   "settings.show_ritual_overlay": "Show value over Ritual rewards",
+  "settings.show_war_spoils_overlay": "Show value over War Spoils rewards",
   "settings.show_currency_exchange_overlay": "Show owned-stack values in Currency Exchange",
   "settings.show_overlay": "Show value over ground items",
   "settings.show_stash_overlay": "Show value over stash items",
+  "settings.show_stash_tab_total": "Show total value of open stash tab",
   "settings.slot_diagnostics": "Item-panel slot diagnostics",
   "settings.slot_font_scale": "Stash/inventory font scale",
   "settings.slot_horizontal_offset": "Stash/inventory horizontal offset",
@@ -55,5 +58,9 @@
   "status.loading": "Loading...",
   "status.loading_provider": "Loading from {0}...",
   "status.switching_provider": "Switching to {0}...",
-  "status.automatic_fallback": "Automatic fallback active: {0}"
+  "status.automatic_fallback": "Automatic fallback active: {0}",
+  "settings.min_stash_total": "Minimum stash tab total (ex)",
+  "settings.compact_values": "Abbreviate thousands (1k)",
+  "diagnostics.slots.shop": "Shop items",
+  "settings.show_shop_overlay": "Show value over shop items"
 }

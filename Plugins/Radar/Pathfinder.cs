@@ -48,6 +48,7 @@ namespace Radar
         /// <param name="start">Start position in grid coordinates.</param>
         /// <param name="end">Goal position in grid coordinates.</param>
         /// <param name="maxIterations">Search budget (nodes to expand).</param>
+        /// <param name="maxDistance">Maximum straight-line distance before skipping the search.</param>
         /// <returns>Grid-space path from start to end, or null.</returns>
         public static List<Vector2>? FindPath(
             byte[] walkableData,
@@ -55,7 +56,8 @@ namespace Radar
             Vector2 start,
             Vector2 end,
             HashSet<(int, int)>? doorOverrides = null,
-            int maxIterations = DefaultMaxIterations)
+            int maxIterations = DefaultMaxIterations,
+            float maxDistance = DefaultMaxDistance)
         {
             return FindPath(
                 walkableData,
@@ -65,7 +67,8 @@ namespace Radar
                 (int)Math.Round(end.X),
                 (int)Math.Round(end.Y),
                 doorOverrides,
-                maxIterations);
+                maxIterations,
+                maxDistance);
         }
 
         /// <summary>
@@ -79,7 +82,9 @@ namespace Radar
             int endX,
             int endY,
             HashSet<(int, int)>? doorOverrides = null,
-            int maxIterations = DefaultMaxIterations)
+            int maxIterations = DefaultMaxIterations,
+            float maxDistance = DefaultMaxDistance,
+            HashSet<(int, int)>? approachCells = null)
         {
             // If start is blocked (player near a wall), find the nearest walkable cell.
             if (!LineWalker.IsWalkable(walkableData, bytesPerRow, startX, startY, doorOverrides))
@@ -96,14 +101,14 @@ namespace Radar
             var straightLineDist = MathF.Sqrt(
                 ((endX - startX) * (endX - startX)) +
                 ((endY - startY) * (endY - startY)));
-            if (straightLineDist > DefaultMaxDistance)
+            if (straightLineDist > maxDistance)
             {
                 return null;
             }
 
             // If end is blocked, find the nearest walkable neighbor instead.
             // POIs are sometimes placed on non-walkable tiles at terrain boundaries.
-            if (!LineWalker.IsWalkable(walkableData, bytesPerRow, endX, endY, doorOverrides))
+            if (approachCells == null && !LineWalker.IsWalkable(walkableData, bytesPerRow, endX, endY, doorOverrides))
             {
                 if (!TryFindNearestWalkable(
                         walkableData, bytesPerRow, endX, endY, doorOverrides, out endX, out endY))
@@ -113,7 +118,7 @@ namespace Radar
             }
 
             // Already there
-            if (startX == endX && startY == endY)
+            if (approachCells == null && startX == endX && startY == endY)
             {
                 return new List<Vector2> { new(startX, startY) };
             }
@@ -143,7 +148,9 @@ namespace Radar
                 iterations++;
                 var current = openSet.Dequeue();
 
-                if (current == goalKey)
+                // For a perimeter, the center guides the search but the first reachable
+                // approach wins. This avoids a separate failed search per wall segment.
+                if (approachCells?.Contains(current) ?? (current == goalKey))
                 {
                     var rawPath = ReconstructPath(cameFrom, current, startKey);
                     return SmoothPath(walkableData, bytesPerRow, rawPath, doorOverrides);

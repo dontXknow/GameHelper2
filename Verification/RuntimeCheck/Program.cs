@@ -154,6 +154,42 @@ namespace RuntimeCheck
                 checkedExpressions++;
             }
             results.Add($"{(hasStoredSettings ? "Stored" : "Default")} settings deserialize and {checkedExpressions} distinct expressions compile; expressions were not executed");
+            foreach (var expression in new[]
+            {
+                "PlayerSkillIsUseable.Contains(\"test\")",
+                "!PlayerIsMoving && PlayerStationarySeconds >= 0.25",
+                "!IsKeyDownForAction(VK.RBUTTON)",
+                "ShouldUseBarrage(1)",
+                "GloryReady(\"test\")",
+                "GloryCurrent(\"test\") >= 1",
+                "PlayerBuffs.Has(\"test_79\") && PlayerBuffs[\"test_79\"].Charges > 0",
+            })
+            {
+                var condition = Activator.CreateInstance(conditionType, expression);
+                if (function.GetValue(condition) == null) { throw new InvalidDataException($"Compatibility check failed: {expression}: {error.GetValue(condition)}"); }
+            }
+            results.Add("Seven compatibility expressions compile without evaluating rules (skills, movement, keys, Barrage, Glory, legacy buffs)");
+
+            var buffType = ahk.GetType("AutoHotKeyTrigger.ProfileManager.DynamicConditions.BuffDictionary", true)!;
+            var effects = new Dictionary<string, StatusEffectStruct>
+            {
+                ["test"] = new() { Charges = 4 },
+                ["test_A4"] = new() { Charges = 2 },
+            };
+            var dictionary = Activator.CreateInstance(buffType, effects)!;
+            var has = buffType.GetMethod("Has")!.CreateDelegate<Func<string, bool>>(dictionary);
+            int Charges(string key)
+            {
+                var effect = buffType.GetProperty("Item")!.GetValue(dictionary, new object[] { key })!;
+                return (int)effect.GetType().GetProperty("Charges")!.GetValue(effect)!;
+            }
+
+            if (!has("test_79") || Charges("test_79") != 4 || !has("test_A4") || Charges("test_A4") != 2 ||
+                has("test_ZZ") || has("missing_79") || Charges("missing_79") != 0)
+            {
+                throw new InvalidDataException("Failed legacy buff fallback or literal-name precedence.");
+            }
+            results.Add("Legacy buff suffixes resolve, exact names take priority, missing buffs stay absent");
             var roundTrip = JObject.Parse(JsonConvert.SerializeObject(settings));
             foreach (var key in new[] { "PrioritizeManualInput", "ManualInputGraceSeconds", "CurrentProfile" })
             {
@@ -312,7 +348,7 @@ namespace RuntimeCheck
             var details = ReadStruct<EntityDetails>(handle, entity.ItemBase.EntityDetailsPtr.ToInt64());
             result["PlayerPath"] = ReadWString(handle, entity.ItemBase.EntityDetailsPtr.ToInt64() + (int)Marshal.OffsetOf<EntityDetails>(nameof(EntityDetails.name)), details.name);
             var lookup = ReadStruct<ComponentLookUpStruct>(handle, details.ComponentLookUpPtr.ToInt64());
-            var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex.Data, 64);
+            var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex, 64);
             var pointers = ReadVector<IntPtr>(handle, entity.ItemBase.ComponentListPtr, 64);
             var components = new Dictionary<string, long>();
             foreach (var item in names)
@@ -402,7 +438,7 @@ namespace RuntimeCheck
                     if (items.Count < 40 && (path.Contains("Items", StringComparison.OrdinalIgnoreCase) || path.EndsWith("/WorldItem", StringComparison.Ordinal)))
                     {
                         var lookup = ReadStruct<ComponentLookUpStruct>(handle, details.ComponentLookUpPtr.ToInt64());
-                        var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex.Data, 64);
+                        var names = ReadVector<ComponentNameAndIndexStruct>(handle, lookup.ComponentsNameAndIndex, 64);
                         var pointers = ReadVector<IntPtr>(handle, entity.ItemBase.ComponentListPtr, 64);
                         var components = new Dictionary<string, long>();
                         foreach (var entry in names)
@@ -416,7 +452,7 @@ namespace RuntimeCheck
                             var item = ReadStruct<ItemStruct>(handle, itemAddress);
                             var itemDetails = ReadStruct<EntityDetails>(handle, item.EntityDetailsPtr.ToInt64());
                             var itemLookup = ReadStruct<ComponentLookUpStruct>(handle, itemDetails.ComponentLookUpPtr.ToInt64());
-                            var itemNames = ReadVector<ComponentNameAndIndexStruct>(handle, itemLookup.ComponentsNameAndIndex.Data, 64);
+                            var itemNames = ReadVector<ComponentNameAndIndexStruct>(handle, itemLookup.ComponentsNameAndIndex, 64);
                             var itemPointers = ReadVector<IntPtr>(handle, item.ComponentListPtr, 64);
                             foreach (var entry in itemNames.Where(e => e.Index >= 0 && e.Index < itemPointers.Length && e.NamePtr != IntPtr.Zero))
                             {

@@ -11,15 +11,16 @@
         [FieldOffset(0x1b0)] public VitalStruct Health;
         [FieldOffset(0x208)] public VitalStruct Mana;
         [FieldOffset(0x248)] public VitalStruct EnergyShield;
-        [FieldOffset(0x2E8)] public VitalStruct Ward;
-        [FieldOffset(0x338)] public VitalStruct Divinity;
-        [FieldOffset(0x380)] public StdVector SpiritPtr;
+        [FieldOffset(0x338)] public VitalStruct Ward;
+        [FieldOffset(0x388)] public VitalStruct Divinity;
+        [FieldOffset(0x3D0)] public StdVector SpiritPtr;
     }
 
     [StructLayout(LayoutKind.Explicit, Pack = 1)]
     public struct VitalStruct
     {
-        [FieldOffset(0x00)] public IntPtr VtablePtr;
+        // The vtable precedes the vital payload. Keep all resource fields relative to the payload.
+        public const int VtableOffset = -0x08;
         [FieldOffset(0x08)] public IntPtr PtrToLifeComponent;
 
         /// <summary>

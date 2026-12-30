@@ -17,7 +17,55 @@ namespace GameHelper
         /// <summary>
         ///     function executed when the application starts.
         /// </summary>
-        private static async Task Main()
+        private static Task Main(string[] args)
+        {
+            if (args is ["--pack-plugin", var inputs])
+            {
+                try
+                {
+                    Plugin.PluginBuilder.Build(inputs);
+                }
+                catch (Exception ex)
+                {
+                    Console.Error.WriteLine($"Plugin packaging failed: {ex.Message}");
+                    Environment.ExitCode = 1;
+                }
+
+                return Task.CompletedTask;
+            }
+
+            if (args is ["--gh-worker", var parent, var operation] && int.TryParse(parent, out var pid))
+            {
+                return Updates.UpdateWorker.Run(pid, operation == "restore");
+            }
+
+            return StartAsync();
+        }
+
+        private static async Task StartAsync()
+        {
+            try
+            {
+                if (await Updates.UpdateWorker.Startup())
+                {
+                    return;
+                }
+            }
+            catch (Exception)
+            {
+                Updates.UpdateWorker.Notice = Updates.UpdateNotice.Failed;
+            }
+
+#if LOCAL_UPDATE_TEST
+            if (await Settings.SettingsWindow.RunLocalTest())
+            {
+                return;
+            }
+#endif
+            await RunOverlayAsync();
+        }
+
+        private static async Task RunOverlayAsync()
         {
             AppDomain.CurrentDomain.UnhandledException += (sender, exceptionArgs) =>
             {

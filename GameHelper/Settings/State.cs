@@ -79,6 +79,12 @@ namespace GameHelper.Settings
         /// </summary>
         public OverlayLanguage UiLanguage = OverlayLanguage.English;
 
+        /// <summary>Check stable GameHelper releases at startup at most once per 24 hours.</summary>
+        public bool CheckGameHelperUpdates;
+
+        /// <summary>Stage verified updates for the next launch.</summary>
+        public bool DownloadGameHelperUpdates;
+
         /// <summary>
         ///     Gets or sets a value indicating whether the overlay is running or not.
         /// </summary>
@@ -156,7 +162,7 @@ namespace GameHelper.Settings
         ///     Gets or sets a value indicating whether to show
         ///     the performance stats or not.
         /// </summary>
-        public bool ShowPerfStats = true;
+        public bool ShowPerfStats = false;
         
         /// <summary>
         ///     Gets or sets a value indicating whether to show PerformanceProfiler window or not.
@@ -278,6 +284,7 @@ namespace GameHelper.Settings
             "Metadata/Monsters/JellfishNettler/JellyfishNettlerFlying",
             "Metadata/Monsters/MarakethSanctumTrial/Hazards/GroundSpike",
             "Metadata/Monsters/MarakethSanctumTrial/Hazards/ProjectilePortal",
+            "Metadata/Monsters/TormentedSpirits/SpiritoftheOwlOnDeath",
         };
 
         /// <summary>

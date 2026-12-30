@@ -7,6 +7,7 @@ namespace GameHelper.RemoteObjects.Components
     using System;
     using System.Collections.Generic;
     using GameHelper.Utils;
+    using GameOffsets.Natives;
     using GameOffsets.Objects.Components;
     using GameOffsets.Objects.FilesStructures;
     using ImGuiNET;
@@ -20,6 +21,7 @@ namespace GameHelper.RemoteObjects.Components
         // private Dictionary<IntPtr, VaalSoulStructure> ActiveSkillsVaalSouls { get; } = new();
 
         private Dictionary<uint, ActiveSkillCooldown> ActiveSkillCooldowns { get; } = new();
+        private readonly Dictionary<int, ActiveSkillCooldown> cooldownsByRow = new();
 
         /// <summary>
         ///     Initializes a new instance of the <see cref="Actor" /> class.
@@ -37,6 +39,118 @@ namespace GameHelper.RemoteObjects.Components
         ///     Gets the details of all known Active Skills.
         /// </summary>
         public Dictionary<string, ActiveSkillDetails> ActiveSkills { get; } = new();
+
+        /// <summary>Glory for one skill instance, independent of other casting requirements.</summary>
+        public readonly record struct SkillGlory(uint SkillKey, int ActiveSkillsRow, int Current, int Required)
+        {
+            public bool IsReady => Required > 0 && Current >= Required;
+        }
+
+        /// <summary>Returns one entry per stable ActiveSkills ID, combining mirrored weapon sets.</summary>
+        public IReadOnlyDictionary<string, SkillGlory> ReadGloryBySkillId()
+        {
+            var result = new Dictionary<string, SkillGlory>(StringComparer.OrdinalIgnoreCase);
+            foreach (var glory in this.ReadSkillGlory())
+            {
+                if ((uint)glory.ActiveSkillsRow >= SkillInfo.Rows.Count) continue;
+                var id = SkillInfo.Rows[glory.ActiveSkillsRow].Id;
+                if (!result.TryGetValue(id, out var previous) || glory.SkillKey < previous.SkillKey)
+                {
+                    result[id] = glory;
+                }
+            }
+
+            return result;
+        }
+
+        /// <summary>Reads a fresh snapshot on demand. Map nodes can be replaced even within an area.</summary>
+        public IReadOnlyList<SkillGlory> ReadSkillGlory()
+        {
+            var reader = Core.Process.Handle;
+            if (this.OwnerEntityAddress == IntPtr.Zero ||
+                !reader.TryReadMemory<StdVector>(this.OwnerEntityAddress + EntityComponentEntry.VectorOffset, out var components) ||
+                components.TotalElements(16) is <= 0 or > 256 || components.Last > components.End)
+            {
+                return Array.Empty<SkillGlory>();
+            }
+
+            foreach (var component in reader.ReadStdVector<EntityComponentEntry>(components))
+            {
+                if (component.Id != GloryValue.ComponentId || component.Component == IntPtr.Zero ||
+                    !reader.TryReadMemory<StdMap>(component.Component + GloryValue.MapOffset, out var map) ||
+                    map.Head == IntPtr.Zero || map.Size is <= 0 or > 32) continue;
+
+                var result = new List<SkillGlory>(map.Size);
+                reader.ReadStdMap<uint, GloryValue>(map, 32, false, (key, value) =>
+                {
+                    if (value.ActiveSkillIndex <= 0 || value.Skill == IntPtr.Zero ||
+                        !reader.TryReadMemory<ActiveSkillDetails>(value.Skill, out var skill) ||
+                        skill.UnknownIdAndEquipmentInfo != key || skill.StatsPtr == IntPtr.Zero ||
+                        !reader.TryReadMemory<StatsStructInternal>(skill.StatsPtr, out var stats) ||
+                        stats.Stats.TotalElements(8) is <= 0 or > 4096 || stats.Stats.Last > stats.Stats.End)
+                    {
+                        return false;
+                    }
+
+                    foreach (var stat in reader.ReadStdVector<StatArrayStruct>(stats.Stats))
+                    {
+                        if (stat.key != (int)GameStats.virtual_amount_of_glory_required || stat.value <= 0) continue;
+                        result.Add(new(key, value.ActiveSkillIndex - 1, (int)(value.Hundredths / 100), stat.value));
+                        break;
+                    }
+
+                    return true;
+                });
+                return result;
+            }
+
+            return Array.Empty<SkillGlory>();
+        }
+
+        /// <summary>Available uses and time to the next use, independent of mana and other requirements.</summary>
+        public readonly record struct SkillCooldown(int Available, int Maximum, float? NextUseSeconds, int ActiveSkillsRow);
+
+        /// <summary>Distinct ActiveSkills rows, including skills sharing a granted effect such as ThrowTrap.</summary>
+        public IEnumerable<int> CooldownSkillRows => this.cooldownsByRow.Keys;
+
+        /// <summary>Resolves a legacy granted-effect selection using the same weapon-set ordering as ActiveSkills.</summary>
+        public bool TryGetCooldownRow(string effect, out int row)
+        {
+            row = -1;
+            if (!this.ActiveSkills.TryGetValue(effect, out var skill) ||
+                !this.ActiveSkillCooldowns.TryGetValue(skill.UnknownIdAndEquipmentInfo, out var cd)) return false;
+            row = cd.ActiveSkillsDatId;
+            return this.cooldownsByRow.ContainsKey(row);
+        }
+
+        /// <summary>Reads the head of the recharge queue only for a requested skill.</summary>
+        public bool TryGetSkillCooldown(int row, out SkillCooldown result)
+        {
+            result = default;
+            if (!this.cooldownsByRow.TryGetValue(row, out var cd))
+            {
+                return false;
+            }
+
+            var queue = cd.CooldownsList;
+            var bytes = queue.Last - queue.First;
+            if (bytes < 0 || bytes % 0x10 != 0 || bytes / 0x10 > cd.MaxUses ||
+                (bytes > 0 && (queue.First == IntPtr.Zero || queue.Last > queue.End)))
+            {
+                return false;
+            }
+
+            float? seconds = null;
+            if (bytes > 0 && Core.Process.Handle.TryReadMemory<SkillRecharge>(queue.First, out var timer) &&
+                timer.RecoveryRate > 0 && timer.Remaining >= 0 && timer.Remaining <= timer.Duration)
+            {
+                var remaining = timer.Remaining / timer.RecoveryRate;
+                if (float.IsFinite(remaining)) seconds = remaining;
+            }
+
+            result = new(cd.MaxUses - (int)(bytes / 0x10), cd.MaxUses, seconds, cd.ActiveSkillsDatId);
+            return true;
+        }
 
         /// <summary>
         ///     Gets a value indicating if the skill can be used or not.
@@ -96,6 +210,16 @@ namespace GameHelper.RemoteObjects.Components
             //
             //     ImGui.TreePop();
             // }
+
+            if (ImGui.TreeNode("Glory"))
+            {
+                foreach (var skill in this.ReadSkillGlory())
+                {
+                    ImGui.Text($"0x{skill.SkillKey:X} (row {skill.ActiveSkillsRow}): {skill.Current}/{skill.Required}");
+                }
+
+                ImGui.TreePop();
+            }
 
             if (ImGui.TreeNode("Cooldowns"))
             {
@@ -257,6 +381,7 @@ namespace GameHelper.RemoteObjects.Components
             this.IsSkillUsable.Clear();
             this.ActiveSkills.Clear();
             this.ActiveSkillCooldowns.Clear();
+            this.cooldownsByRow.Clear();
             // var skillsvaalsouls = reader.ReadStdVector<VaalSoulStructure>(data.VaalSoulsPtr);
             // for (var i = 0; i < skillsvaalsouls.Length; i++)
             // {
@@ -292,6 +417,10 @@ namespace GameHelper.RemoteObjects.Components
                     if (this.ActiveSkillCooldowns.TryGetValue(skillDetails.UnknownIdAndEquipmentInfo, out var cooldownInfo))
                     {
                         cannotbeused |= cooldownInfo.CannotBeUsed();
+                        if (cooldownInfo.MaxUses > 0 && cooldownInfo.ActiveSkillsDatId >= 0)
+                        {
+                            this.cooldownsByRow[cooldownInfo.ActiveSkillsDatId] = cooldownInfo;
+                        }
                     }
                     // else if (this.ActiveSkillsVaalSouls.TryGetValue(skillDetails.ActiveSkillsDatPtr, out var vaalSoulInfo))
                     // {

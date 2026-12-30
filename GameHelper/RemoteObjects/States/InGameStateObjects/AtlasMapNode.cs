@@ -8,8 +8,13 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
     using System.Collections.Generic;
     using System.Collections.ObjectModel;
     using System.Linq;
+    using GameHelper.RemoteObjects.UiElement;
     using GameHelper.Utils;
+    using GameOffsets.Objects.UiElement;
     using GameOffsets.Natives;
+
+    /// <summary>Player hideout data. An unavailable reward has a null key and an empty name.</summary>
+    public sealed record AtlasPlayerHideout(string Owner, short? RewardKey, string RewardName);
 
     /// <summary>
     ///     Snapshot of one endgame Atlas map node exposed for plugins.
@@ -28,11 +33,13 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             IReadOnlyList<IntPtr> badgeAddresses,
             IReadOnlyList<uint> contentTokens,
             IReadOnlyList<uint> badgeContentIds,
-            IReadOnlyList<StdTuple2D<int>> connectedGridPositions)
+            IReadOnlyList<StdTuple2D<int>> connectedGridPositions,
+            AtlasPlayerHideout? playerHideout)
         {
             this.Index = index;
             this.Address = address;
             this.MapId = mapId;
+            this.PlayerHideout = playerHideout;
             this.GridPosition = gridPosition;
             this.BiomeId = biomeId;
             this.RawStatus = rawStatus;
@@ -58,10 +65,21 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         /// </summary>
         public IntPtr Address { get; }
 
+        /// <summary>Reads the localized Rite modifiers currently displayed for this node.</summary>
+        public string ReadRitualModText()
+        {
+            return Core.Process.Handle.TryReadMemory<IntPtr>(this.Address + AtlasNodeOffsets.RitualModsChildOffset, out var child)
+                ? UiElementBase.ReadLabelText(child)
+                : string.Empty;
+        }
+
         /// <summary>
         ///     Gets the internal map id/name read from the Atlas node metadata.
         /// </summary>
         public string MapId { get; }
+
+        /// <summary>Owner and reward for a player hideout, or null for other maps.</summary>
+        public AtlasPlayerHideout? PlayerHideout { get; }
 
         /// <summary>
         ///     Gets the internal map id/name read from the Atlas node metadata.
@@ -124,7 +142,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
 
         /// <summary>
         ///     Gets the raw per-node content tokens (class-1 content: the StdVector&lt;u32&gt; living
-        ///     on the Atlas node UiElement at element+0x350). Populated only for visible/rendered nodes.
+        ///     on the Atlas node UiElement at element+0x390). Populated only for visible/rendered nodes.
         ///     Resolution of a token to a content name is left to consumers.
         /// </summary>
         public IReadOnlyList<uint> ContentTokens { get; }
@@ -153,8 +171,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         //   * A content TOKEN (see ContentTokens) is one effect line. Its low 16 bits are the effect id
         //     and its high 16 bits normally encode the magnitude as (magnitude × 64) — i.e. magnitude =
         //     high16/64 (1 for plain effects, the number in the text for "N additional"/"N% …", 100 for
-        //     binary "always"/"doubles" effects). Delirious tokens (0x685A on older builds,
-        //     0x685C currently) are an exception: their top
+        //     binary "always"/"doubles" effects). The packed fog-depth stat is an exception: its top
         //     two high-word bits are flags, so its magnitude is (high16 & 0x3FFF)/64. So the same
         //     effect at a different magnitude is a different full u32; we key on the low 16 bits and
         //     substitute the magnitude into a "{0}" template.
@@ -275,7 +292,8 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             return template;
         }
 
-        private static bool IsDeliriousToken(uint token) => (token & 0xFFFFu) is 0x685Au or 0x685Cu;
+        internal static bool IsDeliriousToken(uint token) =>
+            (token & 0xFFFFu) == (uint)GameHelper.RemoteEnums.GameStats.jank_custom_bits_are_map_endgame_fog_depth_and_fog_bank_id;
 
         private static uint GetDeliriousPercent(uint token) => ((token >> 16) & 0x3FFFu) / 64u;
 
@@ -287,6 +305,20 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
         /// <returns>the resolved content title, or <c>null</c> if the content id is unknown.</returns>
         public static string? GetBadgeContentName(uint id) =>
             BadgeContentNames.TryGetValue(id & 0xFFFFu, out var name) ? name : null;
+
+        // Boss tiers in WorldAreaTags.json come from yokkenUA/Atlas maps.json (9132769).
+        // A map's tier refines an existing boss badge/effect. It does not imply a boss
+        // is present. Keep the underlying names, icons and IDs available to consumers.
+        private string? DisplayContentName(string? name)
+        {
+            if (name != "Powerful Map Boss")
+                return name;
+
+            if (this.Tags.Contains("pinnacle"))
+                return "Pinnacle Map Boss";
+
+            return this.Tags.Contains("deadlyboss") ? "Deadly Map Boss" : name;
+        }
 
         /// <summary>
         ///     Returns this node's content as a merged, de-duplicated display list: each badge resolves to
@@ -304,7 +336,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
             var result = new List<string>();
             foreach (var id in this.BadgeContentIds)
             {
-                var name = GetBadgeContentName(id);
+                var name = this.DisplayContentName(GetBadgeContentName(id));
                 if (name == null)
                 {
                     if (!includeUnmapped)
@@ -336,7 +368,7 @@ namespace GameHelper.RemoteObjects.States.InGameStateObjects
                     continue;
                 }
 
-                var name = GetContentTokenName(token);
+                var name = this.DisplayContentName(GetContentTokenName(token));
                 if (name == null)
                 {
                     if (!includeUnmapped)

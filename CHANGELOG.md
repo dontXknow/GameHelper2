@@ -1,10 +1,515 @@
 # Changelog
 
 All notable changes to GameHelper2 are documented here. This project tracks
-Path of Exile 2; "0.5.x" references are the game patch the build targets.
+Path of Exile 2. Game patch numbers in the entries refer to the targeted game version.
 
-Sections marked **For plugin devs** describe newly exposed APIs you can read
-from your own plugins via `Core.*`.
+Sections marked **For plugin devs** cover plugin APIs, compatibility and tooling.
+
+## [Unreleased]
+
+## [Local 3.1.1 based on the November 8 build] - 2026-12-30
+
+- Integrate Gordin 3.1.1 for PoE 2 1.0.1 with the AutoHotKeyTrigger sources
+  matched to the November 8 installation. Keep manual input priority, stationary
+  timing, skill selection, Barrage and separate buff and debuff categories.
+- Use the current area, map and Atlas layouts. Keep local validation for
+  area changes, entity and item reads, and empty UI labels.
+- Include the new Glory conditions and test existing saved buff names
+  against the current lookup rules.
+
+## [3.1.1] - 2026-12-30
+
+### Added
+
+- **Radar** marks boss arenas and draws paths to them in Vaal City,
+  Creek, Sinkhole (Yama) and Bastille.
+- **HealthBars** can show Rage and Darkness together in a single bar
+  below your health.
+- **PoBCompare** previews how your stats would change if you removed
+  an equipped item. With live sync enabled, hover the item to see the
+  preview alongside any other eligible ring or weapon slot comparisons.
+
+### Changed
+
+- **HealthBars** now positions your own bars relative to the screen
+  center by default. In the **Self** tab, adjust the offset or turn off
+  **Position relative to screen center** to follow your character.
+  The option to show mana instead of energy shield is also in this tab.
+
+### Fixed
+
+- **Radar** locates Breaches in Plaza and Bastille more reliably and
+  excludes supply rooms from Breach previews, even after you open the crate.
+- **Radar** and **HealthBars** no longer show the Spirit of the Owl's
+  on-death effect as a monster. Temporary monsters now respect the
+  shared ignore list.
+- Fixed an error that could occur when GameHelper tried to read process
+  information after Path of Exile 2 closed.
+
+## [3.1.0] - 2026-12-28
+
+### Added
+
+- **Settings → Updates** checks for stable GameHelper releases on GitHub.
+  You can opt into daily startup checks and automatic downloads. Choose
+  **Restart now** after downloading or install on your next launch.
+- GameHelper verifies the publisher signature and SHA-256 checksum before
+  opening an update ZIP. You can restore the previous version or clear
+  its backup from the Updates page.
+- **Radar** recognizes the Steppe and Mire boss arenas. New boss arena
+  icons show orange paths by default. Map diagnostics are available for
+  troubleshooting controller mode.
+- **PoBCompare** previews passive tree changes when you hover a node.
+
+### Fixed
+
+- Controller mode can find the map and minimap after their UI layers move.
+- **Radar** hides estimated Abyss pit icons and paths when you reach them,
+  recognizes Azmeri spirit paths with trailing underscores and preserves
+  the boss list on reload.
+- **PoBCompare** handles implicit weapon damage, inline item names and
+  time-lost jewel radii.
+- Resolved compiler warnings in world area tag loading and the animated
+  model path documentation.
+
+## [3.0.14] - 2026-12-26
+
+### Added
+
+- **PlayerBuffBar** can now show current and required Glory for each
+  selected skill. Open **Skill Glory** on a bar and select an equipped
+  skill. Its icon lights up when you have enough Glory.
+- **AutoHotKeyTrigger** now offers a `SKILL_GLORY` condition for checking
+  whether a skill has enough Glory or comparing its current amount with
+  a threshold. Dynamic rules can use `GloryReady("eclipse")`,
+  `GloryCurrent("eclipse") >= 40` and `GloryRequired("eclipse")`.
+
+### For plugin devs
+
+- `Actor.ReadGloryBySkillId()` returns current and required Glory by stable
+  skill ID, combining matching weapon sets. Use `Actor.ReadSkillGlory()`
+  for individual skill keys. The shared `SkillInfo.Rows` catalog maps
+  ActiveSkills rows to IDs, names and icon slots.
+
+## [3.0.13] - 2026-12-26
+
+### Added
+
+- **LootValue** now shows item prices in War Spoils chests when using
+  mouse and keyboard. You can turn these labels off in LootValue settings.
+  Thanks to [@iemn02](https://github.com/iemn02) for the contribution.
+
+### Fixed
+
+- **Radar** now finds the large map and minimap in controller mode and
+  refreshes their placement when switching input modes in the same area.
+  Thanks to [@oqpsk](https://github.com/oqpsk) for the controller fix and
+  regression tests.
+- **Radar** now removes nearby estimated Abyss pit markers when it finds
+  the actual pit, preventing duplicate markers in areas such as Crypt.
+- Switching input modes now clears stale passive tree nodes so plugins
+  can tell when the tree is closed.
+- **AutoHotKeyTrigger** rules now work across changes to buff source IDs.
+  Use `PlayerBuffs.Has("invocation_skill_ready")` for new rules. Existing
+  rules and **PlayerBuffBar** watchlists still accept two-digit hexadecimal
+  suffixes like `_77`, `_86` and `_8A`. An exact match takes priority.
+- **PlayerBuffBar** dumps and enemy aura labels now show the original buff
+  names without the suffix GameHelper used to append.
+
+### For plugin devs
+
+- `Buffs.StatusEffects` now groups effects by their original name across
+  sources. Entries with the same name combine stacks and keep the longest
+  remaining duration.
+
+## [3.0.12] - 2026-12-24
+
+### Path of Exile 2 1.0.1
+
+- Updated game offsets and regenerated the stat IDs, animations, monster
+  categories and area names for patch 1.0.1. Area levels display correctly
+  again, and the offset helper recognizes the updated life component layout.
+- Updated **Atlas2** and the shared Atlas reader for map connections,
+  badges, hideout rewards and Ritual planning. Corrected Grand Mirror
+  detection and Delirium percentage labels.
+
+### Added
+
+- **LootValue** shows market prices on vendor offers and the estimated total
+  value of priced items in the open stash tab. You can set a minimum tab
+  total and abbreviate large values with a `k` suffix.
+- **LootValue** covers more PoE 2 1.0 currencies and uniques, including
+  Forgemarks and Sevira's Signets. When using PoE2 Scout, it fills gaps in
+  exchange prices with poe.ninja data while keeping Scout's exchange rates.
+- **Radar** adds Virtuous Statues, Sanguar Acolyte, Guarded Tomb and Sealed
+  Gate to the Act 5 campaign map.
+
+### Changed
+
+- **Radar** now routes to the entrances for Ichor of Isolation and both
+  Gnawing Alcove doors. Reaching either door counts as visiting both.
+  You can still toggle each path independently.
+- In Asala's Dream, **Radar** now points to the entrances for Asala's
+  Ambition (previously Underground Ambush) and Court of Sacred Waters
+  (previously Waterfall Room).
+- **LootValue** skips unrelated UI panels when scanning ground labels,
+  reduces repeated item scans and updates translations across all supported
+  languages.
+
+### Fixed
+
+- **LootValue** corrects currency conversions and matches ground prices
+  to the right stack or unique more reliably, including unidentified items
+  and uniques that share a base. The option to hide prices on hover now
+  works on unpriced items too.
+- **Radar** can locate markers that only have position data. Saving settings
+  or closing GameHelper now preserves external updates to the POI file
+  unless you edited the list in Radar.
+
+### Contributors
+
+Thanks to [@YokkenUA](https://github.com/YokkenUA) and
+[@IemN02](https://github.com/IemN02) for the 1.0.1 offset changes.
+
+Thanks also to [@IemN02](https://github.com/IemN02) for expanding LootValue's
+currency and unique pricing, improving ground label matching and adding
+stash tab totals and compact prices in [#23](https://github.com/Gordin/GameHelper2/pull/23).
+
+## [3.0.11] - 2026-12-21
+
+### Added
+
+- **PoBCompare** shows how equipping an identified item would change your
+  stats. Hover over gear in your inventory or stash to see Path of Building 2
+  comparisons beside the game tooltip, including both weapon slots and a
+  third ring when unlocked. Adjust the tooltip size and delay in settings.
+- **Live sync** updates a background copy of your imported PoB build with
+  your level, equipment, shared weapons, active weapon set, skills, supports,
+  persistent buffs, passives, ascendancy, jewels and campaign progress.
+  The resistance penalty follows progression even in town or a hideout.
+  Your saved build and open PoB window stay unchanged.
+- Expand **Stat check** in PoBCompare settings to compare attributes,
+  defences, resources and resistances with the game. PoB's configured combat
+  conditions can cause differences. You can also export the synced build
+  to a separate `Live.xml` file.
+- **Radar** adds a **POI paths** window. Click a destination to show or hide
+  its path. Radar remembers reached destinations and manual choices for each
+  map instance across restarts for two hours after you leave.
+- **Radar** now marks The Fair Marylene in Oriath Harbour.
+
+### PoBCompare setup
+
+1. Import your character in PoB2, choose your main skill and Full DPS
+   groups, review Configuration and save. You can then close PoB2.
+2. Enable PoBCompare. It remembers the detected folder and defaults to your
+   most recently saved build. For a portable copy, open PoB2 and click
+   **Find PoB**, or enter the folder manually. Installed and portable copies
+   need internet access on first use to fetch verified helper files from
+   the matching PoB2 release on GitHub.
+3. Focus the game on the imported character. Some catalysts and granted
+   skills require hovering the item with English tooltips. Minion counts,
+   weapon-specific passives and special jewels still need more in-game testing.
+
+### Fixed
+
+- **Radar** retries map generation after area loading so the map no longer
+  stays blank when terrain data arrives late. The Hideaway marker now lines
+  up with the exit in Oriath Harbour.
+- Fixed exceptions and runaway recursion when the game rebuilds UI panels
+  and a cached parent disappears or points back to another element in the chain.
+
+## [3.0.10] - 2026-12-19
+
+### Added
+
+- **Radar** shows Map Content below the game's panel. Hover over an Azmeri
+  Spirit to see its type or an Essence encounter to see its rewards when
+  available. The panel also tracks Abysses, Breaches, Breach Strongholds,
+  Rituals and Runestones. Adjust icon size and position in Radar settings.
+- **Radar** can preview Supply Chests, Abyss pits and Breaches before you
+  get close. It marks individual Abyss pits and routes to the nearest open
+  one. For Breach Strongholds, the marker stays at the center while the
+  path leads to a reachable section of the ring.
+- **Conquerors** shows where to move troops already in the wrong slot.
+  A green border marks correctly placed stacks. Troops in the suggested
+  army now show their power estimates even before you move them.
+
+### Fixed
+
+- **Radar** hides opened Supply Chests and closed Abyss pits. Breach
+  previews recognize more terrain layouts. The panel can show multiple
+  Breaches based on area stats before Radar has located each one.
+- Fixed a loaded-file lookup that could miss map content after restarting
+  GameHelper or re-entering an area.
+
+### For plugin devs
+
+- Read area stat IDs and values with `AreaInstance.ReadAreaStats()`.
+  Use `LoadedFiles.ScannedAreaHash` to check whether the current area's
+  preload scan has finished.
+
+## [3.0.9] - 2026-12-19
+
+### Added
+
+- **Settings → Plugins** can install and update third-party plugins from a
+  GitHub repository URL. Check manually or once a day at startup. Each install
+  or update asks for confirmation. Bundled plugins still ship with GameHelper.
+- **Reload all plugins** picks up new DLLs without restarting GameHelper.
+  Open the plugins folder or log from the same screen. Failed operations
+  appear together in a popup with the reason for each failure.
+- Updates verify the downloaded ZIP, preserve `config/` and replace other
+  plugin files. GameHelper keeps the previous installation for recovery
+  and attempts to restore it if the new plugin fails to load or start.
+- **GH version** shows a matching build in green, a different build in
+  yellow and missing information in red. A different build alone is a
+  warning. The plugin's declared GameHelper range determines compatibility.
+- Debug builds in a GameHelper checkout can add plugin repositories to the
+  solution, discover existing Git projects, fetch updates and fast-forward
+  with **Pull**. Rebuild the solution and reload after pulling.
+
+Thanks to [yokkenUA](https://github.com/yokkenUA) for the plugin loader,
+lifecycle helpers, GitHub updater interface and packaging approach adapted
+from [their GameHelper2 fork](https://github.com/yokkenUA/GameHelper2).
+
+### Fixed
+
+- **Atlas2** Ritual hover previews and the planner now use the same selectable
+  starting nodes. Atlas2 recognizes Deadly and Pinnacle bosses, batches node
+  reads and reuses unchanged labels and routes. Thanks to
+  [yokkenUA](https://github.com/yokkenUA) for the Ritual fix, boss tier data
+  and incremental refresh approach in [Atlas](https://github.com/yokkenUA/Atlas).
+- **Conquerors** detects battles in Act 3 and on reordered mission panels.
+  Planning, power totals and card labels now reserve Back 2 for Menacing
+  Ritual Site and its endgame variant, keeping Back 3 for other missions.
+- Refreshed area names, area tags, monster categories and game stats for
+  **PoE2 1.0.0c**.
+
+### For plugin devs
+
+- [Create a plugin](README.md#developing-a-plugin) with `tools/New-Plugin.ps1`.
+  The shared build generates and validates `plugin.json` and the ZIP.
+  Use `tools/Publish-Plugin.ps1` to preview, draft or publish a GitHub release.
+- Set the plugin version in the project file. The release tag, manifest and
+  DLL must agree. `1.2` and `1.2.0` are equivalent. GameHelper bounds are
+  inclusive. Omit the maximum for an open range or use a numeric version.
+  Wildcards are unsupported.
+- Use `StartCoroutine`, `DisableToken` and `Logger` for work tied to a plugin's
+  lifetime. Resolve assets relative to `DllDirectory` and keep settings under
+  `config/`.
+
+## [3.0.8] - 2026-12-17
+
+### Fixed
+
+- Restored **Atlas2** graph connections and route drawing for **PoE2 1.0.0c**.
+- Updated **Atlas2** Ritual predictions to read the current candidate table,
+  line ID, and both pending and committed nodes.
+- Fixed an empty path list in the **Atlas2** Head of the King planner by
+  restoring access to Ritual stats.
+- Updated **LootValue** to find the Ritual reward grid in its new UI location.
+
+## [3.0.7] - 2026-12-16
+
+### Fixed
+
+- Restored **Atlas2** graph connections and routes for **PoE2 1.0.0b**.
+  Thanks to [jason11040](https://github.com/Gordin/GameHelper2/pull/14)
+  for the connections fix and graph styling changes.
+- Updated **Atlas2** Ritual candidate lookup for the new Atlas layout.
+
+### Added
+
+- **Atlas2** now lets you adjust graph line thickness and set separate
+  outline colors, opacity and widths for graph lines and paths. Both line
+  thicknesses default to 5. Outlines start disabled and default to 1 px
+  per side, white for paths and black for graph lines.
+- **Radar** now marks the Artificer's Orb pillar as a point of interest.
+- **PickupHelper** picks up Prospero's Coin by default. You can turn this
+  off under **Assassin coins** in the category list.
+- **Conquerors** now credits Arsenic's OriathHub plugin in its About section.
+
+## [3.0.6] - 2026-12-15
+
+### Added
+
+- Enable **Conquerors** in the plugin list to plan battles on the world map.
+  Select or hover a mission to see the enemy lineup and a suggested army.
+  **Lock enemy** keeps that matchup while you browse other missions.
+- Open your army to include reserve troops. Gold labels show where each
+  recommended stack belongs. Green borders confirm correct placements.
+- Reserve cards and correctly placed troops show estimated effective power
+  above the stack's gray base power. Green means higher, red means lower,
+  and white means equal. Estimates account for placement, resistances,
+  troop abilities and bonuses to allies.
+- The planner accounts for 2×2, 2×3 and 2×4 formations. It reserves Back 3
+  for missions flagged as sieges, based on the layout in Arid Reservoir.
+
+### For plugin devs
+
+- `WorldMapContainer` and `GetPanelAt` on `ImportantUiElements` expose the
+  shared world map and let plugins resolve additional panels.
+  `Core.Process.TryRead<T>` reads fixed-size records through GameHelper.
+
+## [3.0.5] - 2026-12-14
+
+### Added
+
+- PlayerBuffBar can now show skill cooldowns alongside buffs and totems.
+  Each skill shows its available uses, maximum uses and time until the next
+  charge returns. A red border means no uses remain.
+- Choose skills under **Buff bars → Skill cooldowns**. The list opens by
+  default and updates as you change equipment or skills. Each bar remembers
+  its selections. Shroud starts on the first enabled bar.
+- The selector uses English in-game names and 851 bundled icons. Skills that
+  share an internal effect, such as Freezing Trap and Shrapnel Trap, can be
+  tracked independently.
+
+### For plugin devs
+
+- `Actor.CooldownSkillRows` lists distinct ActiveSkills rows.
+  `Actor.TryGetSkillCooldown` reports available uses, maximum uses and the
+  next recharge time at the current recovery rate.
+
+## [3.0.4] - 2026-12-13
+
+### Fixed
+
+- GameHelper recognizes both the expanded and minimized Escape menu in PoE 2
+  1.0 when using a keyboard and mouse. AutoHotKeyTrigger stops sending keys
+  while paused, preventing repeated Escape presses when health stays low.
+- Radar marks nearby terrain POIs as reached on area entry, even before you
+  open the map. It measures distance to the nearest point on the tile, so it
+  no longer draws a route back to an entrance you're standing beside.
+
+### Changed
+
+- AutoHotKeyTrigger continues evaluating condition previews while paused.
+  The “(Game paused)” label is green for true and red for false.
+
+### For plugin devs
+
+- `Core.States.GameCurrentState` reports `EscapeState` for both pause menu
+  layouts. Plugins can also check `Core.States.InGameStateObject.GameUi.IsPauseMenuOpen`.
+
+## [3.0.3] - 2026-12-12
+
+### Added
+
+- Radar's default POIs now cover 20 encounters across Acts 1–4, including
+  Werewolf Arena and Entombed Acolyte. The Colossus of Corruption shares
+  the Corruption Altar marker.
+- Nine of these encounters use entities or minimap icons for labels and
+  routes. They appear once Radar locates the object in the area. In-game
+  verification is still pending for most of the new markers, especially
+  Parasite's Lair and Bloated Whale Carcass.
+
+### Changed
+
+- Radar's icon picker now uses the PoE2 1.0.0 minimap sheet, with 197
+  additional occupied icon slots. Existing selections keep their coordinates.
+- Performance Stats is off by default. Saved preferences are preserved.
+
+### Fixed
+
+- Radar now uses the Supplies Chest icon at column 5, row 85 by default.
+- OffsetHelper now checks all tracked UI roots in its layout sweep.
+  Previously it skipped panels after the first six resolved roots.
+
+### For plugin devs
+
+- Added `Core.States.InGameStateObject.GameUi.GenericItemContainer` for the
+  mouse and keyboard UI. Its address is zero in controller mode.
+- Added a [Radar icon exporter](GameHelper/Data/README.md#radar-minimap-icons)
+  that converts the installed game's minimap texture to PNG.
+
+## [3.0.2] - 2026-12-12
+
+### Added
+
+- Atlas2 now labels player hideout rewards and draws routes to them.
+- Radar adds 93 landmarks across Acts 5 and 6. These were identified from
+  game files and still need in-game verification.
+- Added 30 Atlas map IDs and three castle biomes to the Atlas defaults.
+
+### Fixed
+
+- Refreshed monster categories, area names, stat IDs and animation IDs for
+  PoE2 1.0.0. If your filters or trigger rules use numeric stat or animation
+  IDs, check them against the new values before relying on them.
+
+### For plugin devs
+
+- The core Atlas node API now exposes player hideout reward data.
+- Rebuild plugins that use `GameStats` or `Animation` constants. The compiler
+  embeds their numeric values in plugin DLLs.
+- Added an [offline exporter and patch guide](GameHelper/Data/README.md)
+  for refreshing game data from a local PoE2 installation.
+
+## [3.0.1] - 2026-12-12
+
+### Added
+
+- Radar marks unopened Conquerors supplies chests and shows paths to them.
+  The markers and paths disappear when you open the chests. Customize them
+  under Supplies in Radar settings.
+
+### Fixed
+
+- Fixed area change detection and reads for actor animations, deployed
+  entities, model paths, and the Trial of the Sekhemas map panel in PoE2 1.0.0.
+- Updated Atlas map content and badge detection, including Delirious maps.
+- Updated Atlas2's Ritual modifier data and fixed how it reads Rite paths,
+  additional maps, and the chance for a second modifier.
+
+### Changed
+
+- GameHelper now uses SkiaSharp for icons and Radar map textures. This
+  removes the vulnerable ImageSharp dependency and the Six Labors license
+  requirement for Release builds.
+
+## [3.0.0] - 2026-12-11
+
+**Tested plugins on PoE2 1.0.0:** Only Radar, Atlas2, AutoHotKeyTrigger, and HealthBars have been tested.
+
+### Changed
+
+- Updated GameHelper for Path of Exile 2 1.0.0, including area and terrain
+  data, entity components, actor skills and cooldowns, UI labels, and Atlas UI paths.
+- Radar now reads the zoom used by the game to draw the overlay map. The map
+  aligns at the default Large Map Fix value of 1.
+- LootValue now defaults to Conquerors of Wraeclast and respects poe.ninja
+  rate limits when refreshing prices.
+- OffsetHelper checks the record sizes for area stats, graph regions, and
+  environments. The static-address scanner has a fallback for GameCullSize.
+
+### Fixed
+
+- Atlas2 can trace routes between map nodes again using the updated Atlas
+  connection data from core.
+- Core now tracks the Gemcutting and Support Gemcutting panels through stable
+  pointers. OffsetHelper recognizes when chat has focus.
+
+## [2.9.0] - 2026-11-14
+
+### Changed
+
+- **Path of Exile 2 0.5.5g support.** Updated the area-change signature and
+  area-instance, world-area, and Atlas node layouts for the current patch.
+- **OffsetHelper coverage.** Added Atlas node probes and typed vector checks
+  for area content tags, map modifiers, and Atlas content and badges.
+
+### Fixed
+
+- **Loaded area files.** Updated loading-state fields, file entry size, and
+  area-change counters used by CurrentAreaLoadedFiles.
+- **Atlas discovery.** Corrected the world-map child path so Atlas2 can find
+  the Atlas panel and populate its node cache.
+- **Atlas2 ritual rewards.** Corrected the ritual seed and Atlas-stat pointer,
+  refreshed predictions when stats change, and suppressed predictions when
+  stat reads fail. Corrected the two-Perfect-Augmentation reward label.
+- **Atlas2 ritual routes.** Added missing tower classifications for Mesa,
+  Bluff, Alpine Ridge, and Sinking Spire so they cannot appear in ritual routes.
 
 ## [Unreleased]
 

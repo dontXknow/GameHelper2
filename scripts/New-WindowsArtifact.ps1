@@ -14,7 +14,7 @@ $package = New-Item -ItemType Directory -Path (Join-Path $staging 'GameHelper') 
 $required = @(
     'GameHelper.exe', 'GameHelper.dll', 'GameHelper.deps.json', 'GameHelper.runtimeconfig.json',
     'Launcher.exe', 'Launcher.dll', 'Launcher.deps.json', 'Launcher.runtimeconfig.json',
-    'GameOffsets.dll', 'cimgui.dll'
+    'GameOffsets.dll', 'cimgui.dll', 'SkiaSharp.dll', 'libSkiaSharp.dll'
 )
 foreach ($file in $required) {
     if (!(Test-Path -LiteralPath (Join-Path $build $file) -PathType Leaf)) {
@@ -25,7 +25,7 @@ Get-ChildItem -LiteralPath $build -File | Where-Object {
     $_.Name -in $required -or $_.Extension -in '.dll', '.pdb'
 } | Copy-Item -Destination $package.FullName
 
-foreach ($directory in 'fonts', 'Localization') {
+foreach ($directory in 'fonts', 'Localization', 'licenses') {
     Copy-Item -LiteralPath (Join-Path $build $directory) -Destination $package.FullName -Recurse
 }
 
@@ -43,12 +43,19 @@ foreach ($project in $plugins) {
     $destination = New-Item -ItemType Directory -Path (Join-Path $package.FullName "Plugins/$plugin") -Force
     Get-ChildItem -LiteralPath $source -File | Where-Object {
         $_.Extension -in '.dll', '.pdb' -or
-        $_.Name -in 'StatusEffectGroup.json', 'boss_arena_tgt_files.txt', 'important_tgt_files.txt', 'stairs_tgt_files.txt'
+        $_.Name -in 'StatusEffectGroup.json', 'boss_arena_tgt_files.txt', 'important_tgt_files.txt', 'stairs_tgt_files.txt', 'SkillIcons.png', 'icons.png'
     } | Copy-Item -Destination $destination.FullName
     foreach ($directory in 'icons', 'json', 'Localization', 'Textures') {
         $assets = Join-Path $source $directory
         if (Test-Path -LiteralPath $assets -PathType Container) {
             Copy-Item -LiteralPath $assets -Destination $destination.FullName -Recurse
+        }
+    }
+
+    if ($plugin -eq 'PoBCompare') {
+        $worker = New-Item -ItemType Directory -Path (Join-Path $destination.FullName 'Worker') -Force
+        foreach ($file in 'PobWorker.exe', 'PobWorker.dll', 'PobWorker.deps.json', 'PobWorker.runtimeconfig.json', 'compare.lua', 'gear.lua') {
+            Copy-Item -LiteralPath (Join-Path $source "Worker/$file") -Destination $worker.FullName
         }
     }
 

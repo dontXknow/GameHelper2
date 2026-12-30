@@ -33,11 +33,11 @@ on that data. Cases cover:
 
 - Null/invalid map roots, node alignment, child backlinks, valid parallel branches,
   and continued reporting of genuine unreadable pointers.
-- Inline/heap item names and Unicode; empty UI text and a missing text buffer
-  read through the unchanged LootValue plugin.
+- Inline and heap item names, Unicode, both shared UI label locations, empty
+  transitions and a missing text buffer.
 - Ritual item candidates and the plugin's real grid resolver: an unready candidate
   is skipped, valid neighbors remain available, and metadata appearing later is
-  accepted.
+  accepted at the next tile check.
 - Invalid component metadata, recovery at the same item address, and refreshed
   identity when metadata changes.
 - Missing terrain data with unchanged empty/flat output and retained valid tiles.
@@ -47,6 +47,15 @@ Core initialization creates disposable configuration under
 `<output-dir>/ReaderTestIsolation`; it does not overwrite the selected runtime's
 configuration. No game process is required for this mode.
 
+## Map and input-mode transitions
+
+```powershell
+dotnet run --project Tests/MapUiResolver.Tests/MapUiResolver.Tests.csproj -c Release
+```
+
+These fixtures exercise map and minimap discovery after a HUD rebuild or a
+keyboard/controller switch, including missing children and invalid transforms.
+
 ## Staged-runtime smoke check
 
 ```powershell
@@ -55,7 +64,11 @@ dotnet run --project Verification/RuntimeCheck/RuntimeCheck.csproj -c Release --
 
 This loads core/plugin types, checks that each plugin exposes one sealed core,
 deserializes the existing AHK settings when present, and compiles their distinct
-expressions without evaluating them. A fresh build uses default AHK settings.
+expressions without evaluating them. It also compiles seven compatibility
+expressions for skill selection, movement, key state, Barrage,
+Glory and legacy buff IDs. A synthetic buff dictionary checks that literal
+names take precedence over a two-digit suffix fallback and that missing names
+stay absent. A fresh build uses default AHK settings.
 It also checks profile/input-priority round trips and transforms a copy of the
 apphost to verify launcher resource handling. The transformed EXE is not run.
 
