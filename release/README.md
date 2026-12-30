@@ -1,5 +1,18 @@
 # GameHelper2 für Windows x64
 
+## Updates für diesen Fork
+
+Der integrierte Updater lädt die offiziellen Pakete von Gordin. Wenn du die
+Anpassungen dieses Forks behalten möchtest, lass den automatischen Download
+ausgeschaltet. Verwende für ein Update einen neuen Build dieses Forks in einem
+eigenen Ordner. Prüfe vor dem Wechsel die Profile und die Plugin-Schalter.
+
+Die Fassung 3.1.1 behält die Eingabepriorität mit einstellbarer Wartezeit,
+die Auswahl aktiver Fertigkeiten und die getrennten Listen für Buffs und
+Debuffs. Gespeicherte Regeln mit alten Buff-Namen bleiben verwendbar, wenn
+der neue Grundname vorhanden ist und die frühere Endung aus zwei
+hexadezimalen Zeichen bestand.
+
 ## Voraussetzungen
 
 - Windows x64 mit Direct3D 11 und ein installierter Path-of-Exile-2-Client.

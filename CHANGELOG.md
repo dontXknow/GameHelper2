@@ -5,6 +5,124 @@ Path of Exile 2. Game patch numbers in the entries refer to the targeted game ve
 
 Sections marked **For plugin devs** cover plugin APIs, compatibility and tooling.
 
+## [Unreleased]
+
+## [Local 3.1.1] - 2026-12-30
+
+- Merge Gordin 3.1.1 for PoE 2 1.0.1. Keep input priority, stationary timing,
+  skill selection, Barrage, local diagnostics and monster queries.
+- Preserve buff and debuff categories when effects are grouped by their base names.
+  Saved conditions using two-digit source suffixes still resolve through the legacy lookup.
+- Keep the woodland marker filter for both icons and paths, alongside the new
+  arena layouts and controller map fallback.
+- Exercise the new LootValue tile validator in the Ritual regression test.
+  Include the Radar and PlayerBuffBar icon sheets in the Windows artifact.
+
+## [3.1.1] - 2026-12-30
+
+### Added
+
+- **Radar** marks boss arenas and draws paths to them in Vaal City,
+  Creek, Sinkhole (Yama) and Bastille.
+- **HealthBars** can show Rage and Darkness together in a single bar
+  below your health.
+- **PoBCompare** previews how your stats would change if you removed
+  an equipped item. With live sync enabled, hover the item to see the
+  preview alongside any other eligible ring or weapon slot comparisons.
+
+### Changed
+
+- **HealthBars** now positions your own bars relative to the screen
+  center by default. In the **Self** tab, adjust the offset or turn off
+  **Position relative to screen center** to follow your character.
+  The option to show mana instead of energy shield is also in this tab.
+
+### Fixed
+
+- **Radar** locates Breaches in Plaza and Bastille more reliably and
+  excludes supply rooms from Breach previews, even after you open the crate.
+- **Radar** and **HealthBars** no longer show the Spirit of the Owl's
+  on-death effect as a monster. Temporary monsters now respect the
+  shared ignore list.
+- Fixed an error that could occur when GameHelper tried to read process
+  information after Path of Exile 2 closed.
+
+## [3.1.0] - 2026-12-28
+
+### Added
+
+- **Settings → Updates** checks for stable GameHelper releases on GitHub.
+  You can opt into daily startup checks and automatic downloads. Choose
+  **Restart now** after downloading or install on your next launch.
+- GameHelper verifies the publisher signature and SHA-256 checksum before
+  opening an update ZIP. You can restore the previous version or clear
+  its backup from the Updates page.
+- **Radar** recognizes the Steppe and Mire boss arenas. New boss arena
+  icons show orange paths by default. Map diagnostics are available for
+  troubleshooting controller mode.
+- **PoBCompare** previews passive tree changes when you hover a node.
+
+### Fixed
+
+- Controller mode can find the map and minimap after their UI layers move.
+- **Radar** hides estimated Abyss pit icons and paths when you reach them,
+  recognizes Azmeri spirit paths with trailing underscores and preserves
+  the boss list on reload.
+- **PoBCompare** handles implicit weapon damage, inline item names and
+  time-lost jewel radii.
+- Resolved compiler warnings in world area tag loading and the animated
+  model path documentation.
+
+## [3.0.14] - 2026-12-26
+
+### Added
+
+- **PlayerBuffBar** can now show current and required Glory for each
+  selected skill. Open **Skill Glory** on a bar and select an equipped
+  skill. Its icon lights up when you have enough Glory.
+- **AutoHotKeyTrigger** now offers a `SKILL_GLORY` condition for checking
+  whether a skill has enough Glory or comparing its current amount with
+  a threshold. Dynamic rules can use `GloryReady("eclipse")`,
+  `GloryCurrent("eclipse") >= 40` and `GloryRequired("eclipse")`.
+
+### For plugin devs
+
+- `Actor.ReadGloryBySkillId()` returns current and required Glory by stable
+  skill ID, combining matching weapon sets. Use `Actor.ReadSkillGlory()`
+  for individual skill keys. The shared `SkillInfo.Rows` catalog maps
+  ActiveSkills rows to IDs, names and icon slots.
+
+## [3.0.13] - 2026-12-26
+
+### Added
+
+- **LootValue** now shows item prices in War Spoils chests when using
+  mouse and keyboard. You can turn these labels off in LootValue settings.
+  Thanks to [@iemn02](https://github.com/iemn02) for the contribution.
+
+### Fixed
+
+- **Radar** now finds the large map and minimap in controller mode and
+  refreshes their placement when switching input modes in the same area.
+  Thanks to [@oqpsk](https://github.com/oqpsk) for the controller fix and
+  regression tests.
+- **Radar** now removes nearby estimated Abyss pit markers when it finds
+  the actual pit, preventing duplicate markers in areas such as Crypt.
+- Switching input modes now clears stale passive tree nodes so plugins
+  can tell when the tree is closed.
+- **AutoHotKeyTrigger** rules now work across changes to buff source IDs.
+  Use `PlayerBuffs.Has("invocation_skill_ready")` for new rules. Existing
+  rules and **PlayerBuffBar** watchlists still accept two-digit hexadecimal
+  suffixes like `_77`, `_86` and `_8A`. An exact match takes priority.
+- **PlayerBuffBar** dumps and enemy aura labels now show the original buff
+  names without the suffix GameHelper used to append.
+
+### For plugin devs
+
+- `Buffs.StatusEffects` now groups effects by their original name across
+  sources. Entries with the same name combine stacks and keep the longest
+  remaining duration.
+
 ## [Local 3.0.12] - 2026-12-24
 
 - Merged [Gordin 3.0.12](https://github.com/Gordin/GameHelper2/commit/179a0a0e197bc76e9c931f68eb867c8c67145df3)

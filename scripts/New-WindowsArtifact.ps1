@@ -43,7 +43,7 @@ foreach ($project in $plugins) {
     $destination = New-Item -ItemType Directory -Path (Join-Path $package.FullName "Plugins/$plugin") -Force
     Get-ChildItem -LiteralPath $source -File | Where-Object {
         $_.Extension -in '.dll', '.pdb' -or
-        $_.Name -in 'StatusEffectGroup.json', 'boss_arena_tgt_files.txt', 'important_tgt_files.txt', 'stairs_tgt_files.txt'
+        $_.Name -in 'StatusEffectGroup.json', 'boss_arena_tgt_files.txt', 'important_tgt_files.txt', 'stairs_tgt_files.txt', 'SkillIcons.png', 'icons.png'
     } | Copy-Item -Destination $destination.FullName
     foreach ($directory in 'icons', 'json', 'Localization', 'Textures') {
         $assets = Join-Path $source $directory

@@ -59,6 +59,9 @@ namespace Radar
         private string observedAreaHash = string.Empty;
 
         private string currentAreaName = string.Empty;
+        private const string ForcedBlankTile = "Metadata/Terrain/forced_blank.tdtx:0-y:0";
+        private List<Vector2>? squareBossArena;
+        private bool UsesSquareBossArena => this.currentAreaName is "MapOverlook" or "MapTrail";
         private EntityPois entityPois = new(null);
         private bool importantTgtsEdited;
         private string tmpTileName = string.Empty;
@@ -128,11 +131,48 @@ namespace Radar
 
         private string StairsTgtPathName => Path.Join(this.DllDirectory, "stairs_tgt_files.txt");
 
+        // Include the individual menu gates so a controller report can distinguish
+        // a missing viewport from an unrelated HUD element suppressing Radar.
+        private string MapDiagnostics()
+        {
+            var ui = Core.States.InGameStateObject.GameUi;
+            static object Viewport(GameHelper.RemoteObjects.UiElement.MapUiElement map) =>
+                new { Found = map.Address != IntPtr.Zero, map.IsVisible, map.Zoom, Width = map.Size.X, Height = map.Size.Y };
+
+            return JsonConvert.SerializeObject(new
+            {
+                State = Core.States.GameCurrentState.ToString(),
+                Core.GHSettings.EnableControllerMode,
+                Large = Viewport(ui.LargeMap),
+                Mini = Viewport(ui.MiniMap),
+                ui.IsAnyLargePanelOpen,
+                Left = ui.LeftPanel.IsVisible,
+                Right = ui.RightPanel.IsVisible,
+                World = ui.WorldMapPanel.IsVisible,
+                AtlasSkills = ui.AtlasSkillsPanel.IsVisible,
+                Temple = ui.TempleConsole.IsVisible,
+                Exchange = ui.CurrencyExchangePanel.IsVisible,
+                Gems = ui.GemcuttingPanel.IsVisible,
+                SupportGems = ui.SupportGemcuttingPanel.IsVisible,
+                Trial = ui.SekhemasTrialMapPanel.IsVisible,
+                ui.IsPassiveSkillTreeOpen,
+                this.Settings.DrawWhenNotPaused,
+                this.Settings.DrawWhenForeground,
+                this.Settings.DrawWhenNotInHideoutOrTown,
+                this.Settings.DrawWalkableMap,
+            }, Formatting.Indented);
+        }
+
         /// <inheritdoc/>
         public override void DrawSettings()
         {
             ImGui.TextWrapped(this.PluginText.T("settings.intro", "If your mini/large map icon are not working/visible. Open this " +
                 "setting window, click anywhere on it and then hide this setting window. It will fix the issue."));
+            if (ImGui.Button(this.PluginText.Label("settings.copy_map_diagnostics", "Copy map diagnostics", "RadarCopyMapDiagnostics")))
+            {
+                ImGui.SetClipboardText(this.MapDiagnostics());
+            }
+
             ImGui.DragFloat(this.PluginText.Label("settings.large_map_fix", "Large Map Fix", "RadarLargeMapFix"), ref this.Settings.LargeMapScaleMultiplier, 0.001f, 0.1f, 2.0f);
             ImGuiHelper.ToolTip(this.PluginText.T("settings.large_map_fix.tooltip", "This slider is for fixing large map (icons) offset. " +
                 "You have to use it if you feel that LargeMap Icons " +
@@ -451,7 +491,7 @@ namespace Radar
             this.mapContent.Breaches.Clear();
             this.mapContent.Essences.Clear();
             // The Breach path also needs the preload signal when the summary is hidden.
-            this.mapContent.ReadArea(currentAreaInstance, RunestoneTgtPrefix);
+            this.mapContent.ReadArea(currentAreaInstance, RunestoneTgtPrefix, areaDetails.Id);
 
             // Remember static entities before path collection, even when neither map is visible.
             var findPois = this.Settings.ShowImportantPOI && this.entityPois.HasMissing;
@@ -482,7 +522,7 @@ namespace Radar
                 else if (entity.EntitySubtype == EntitySubtypes.SuppliesChest &&
                          entity.TryGetComponent<Render>(out var suppliesRender))
                 {
-                    ObserveSupplyOpening(this.trackedNodes, entity, suppliesRender);
+                    ObserveSupplyChest(this.trackedNodes, entity, suppliesRender);
                 }
             }
 
@@ -687,13 +727,6 @@ namespace Radar
                     this.Settings.ImportantTgts, Formatting.Indented);
                 File.WriteAllText(this.ImportantTgtPathName, tgtfiles);
                 this.importantTgtsEdited = false;
-            }
-
-            if (this.Settings.BossArenaTgts.Count > 0)
-            {
-                var bossfiles = JsonConvert.SerializeObject(
-                    this.Settings.BossArenaTgts, Formatting.Indented);
-                File.WriteAllText(this.BossArenaTgtPathName, bossfiles);
             }
 
             if (this.Settings.StairsTgts.Count > 0)
@@ -1118,6 +1151,52 @@ namespace Radar
             }
         }
 
+        // Vaal City (85FABAF8) and Creek (804152FC) have an isolated 6x6 forced
+        // blank square for the boss. Smaller patches use the same tile elsewhere.
+        internal static Vector2? FindSquareBossArena(List<Vector2> blanks)
+        {
+            const int side = 6;
+            var step = TileStructure.TileToGridConversion;
+            var cells = blanks.ToHashSet();
+            Vector2? center = null;
+            foreach (var origin in cells)
+            {
+                if (cells.Contains(origin - Vector2.UnitX * step) || cells.Contains(origin - Vector2.UnitY * step))
+                {
+                    continue;
+                }
+
+                bool Has(int x, int y) => cells.Contains(origin + new Vector2(x, y) * step);
+                var match = true;
+                for (var i = 0; i < side && match; i++)
+                {
+                    // Require a complete square with no adjoining blank rows or extensions.
+                    match = !Has(-1, i) && !Has(side, i) && !Has(i, -1) && !Has(i, side);
+                    for (var j = 0; j < side && match; j++)
+                    {
+                        match = Has(i, j);
+                    }
+                }
+
+                if (match)
+                {
+                    if (center.HasValue)
+                    {
+                        return null; // Ambiguous layout.
+                    }
+
+                    center = origin + new Vector2(side * step / 2f);
+                }
+            }
+
+            return center;
+        }
+
+        private List<Vector2>? BossLocations(string tile, List<Vector2> locations) =>
+            tile == ForcedBlankTile && this.UsesSquareBossArena
+                ? this.squareBossArena
+                : this.IsBossArenaTile(tile, locations) ? locations : null;
+
         private void DrawTgtIcons(Vector2 mapCenter, Vector2 trackingPos, float trackingHeight, float iconSizeMultiplier)
         {
             var fgDraw = ImGui.GetWindowDrawList();
@@ -1143,14 +1222,14 @@ namespace Radar
 
                     this.DrawIconAtTgtLocations(fgDraw, mapCenter, trackingPos, trackingHeight, tgtKV.Value, runestoneIcon, iconSizeMultiplier, shiftUp: true);
                 }
-                else if (this.IsBossArenaTile(tgtKV.Key, tgtKV.Value))
+                else if (this.BossLocations(tgtKV.Key, tgtKV.Value) is { } bossLocations)
                 {
                     if (!this.Settings.BossIcons.TryGetValue("Boss Arena", out var bossIcon))
                     {
                         continue;
                     }
 
-                    this.DrawIconAtTgtLocations(fgDraw, mapCenter, trackingPos, trackingHeight, tgtKV.Value, bossIcon, iconSizeMultiplier);
+                    this.DrawIconAtTgtLocations(fgDraw, mapCenter, trackingPos, trackingHeight, bossLocations, bossIcon, iconSizeMultiplier);
                 }
                 else if (this.Settings.StairsTgts.ContainsKey(tgtKV.Key))
                 {
@@ -1678,7 +1757,8 @@ namespace Radar
                     continue;
                 }
 
-                if (node.Value.IconKey == "Abyss Crack" && this.IsAbyssNodeReached(node.Key, reachedCheckPos, gridPos))
+                if ((node.Value.IsEstimate || node.Value.IconKey == "Abyss Crack") &&
+                    this.IsAbyssNodeReached(node.Key, reachedCheckPos, gridPos))
                 {
                     continue;
                 }
@@ -2002,6 +2082,7 @@ namespace Radar
             foreach (var tgtKV in tgtLocations)
             {
                 IconPicker? tileIcon = null;
+                var locations = tgtKV.Value;
 
                 if (tgtKV.Key.StartsWith(TempleTgtPrefix) && tgtKV.Key.EndsWith(":1-y:1"))
                 {
@@ -2011,8 +2092,9 @@ namespace Radar
                 {
                     this.Settings.RunestoneIcons.TryGetValue("Runestones", out tileIcon);
                 }
-                else if (this.IsBossArenaTile(tgtKV.Key, tgtKV.Value))
+                else if (this.BossLocations(tgtKV.Key, locations) is { } bossLocations)
                 {
+                    locations = bossLocations;
                     this.Settings.BossIcons.TryGetValue("Boss Arena", out tileIcon);
                 }
                 else if (this.Settings.StairsTgts.ContainsKey(tgtKV.Key))
@@ -2022,14 +2104,14 @@ namespace Radar
 
                 if (tileIcon != null && tileIcon.ShowPath && tileIcon.Draw)
                 {
-                    for (var i = 0; i < tgtKV.Value.Count; i++)
+                    for (var i = 0; i < locations.Count; i++)
                     {
                         var tileKey = $"tile|{tgtKV.Key}|{i}";
-                        this.MarkReachedIfClose(tileKey, pPos, tgtKV.Value[i]);
-                        this.AddPathRow(tileKey, this.pathIconNames[tileIcon], tgtKV.Value[i], PathKind.Tile);
+                        this.MarkReachedIfClose(tileKey, pPos, locations[i]);
+                        this.AddPathRow(tileKey, this.pathIconNames[tileIcon], locations[i], PathKind.Tile);
                         this.tileIconPathSnapshot.Add((
                             tileKey,
-                            tgtKV.Value[i],
+                            locations[i],
                             tileIcon.PathColor));
                     }
                 }
@@ -2073,6 +2155,13 @@ namespace Radar
 
                 if (node.Value.IconKey == RadarSettings.AbyssPitKey)
                 {
+                    // A scatter ring can exist without a pit. Retire only the estimate so
+                    // a real pit discovered later at the same position remains routable.
+                    if (node.Value.IsEstimate && this.IsAbyssNodeReached(node.Key, pPos, gridPos))
+                    {
+                        continue;
+                    }
+
                     var distance = Vector2.DistanceSquared(pPos, gridPos);
                     if (distance < bestDistance ||
                         (distance == bestDistance && string.CompareOrdinal(node.Key, nearest?.key) < 0))
@@ -2451,15 +2540,27 @@ namespace Radar
         private static bool MatchesSupply(TrackedNode node, Vector2 pos) =>
             node.Category == "supplies" && Vector2.DistanceSquared(node.GridPos, pos) <= 24f * 24f;
 
-        private static void ObserveSupplyOpening(ConcurrentDictionary<string, TrackedNode> target, Entity entity, Render render)
+        private static void ObserveSupplyChest(ConcurrentDictionary<string, TrackedNode> target, Entity entity, Render render)
         {
-            if (!entity.TryGetComponent<Chest>(out var chest) || !chest.IsOpened)
+            var grid = render.GridPosition;
+            if (!(grid.X > 0 && grid.Y > 0) || !float.IsFinite(grid.X) || !float.IsFinite(grid.Y) ||
+                !entity.TryGetComponent<Chest>(out var chest))
             {
                 return;
             }
 
-            var grid = render.GridPosition;
             var pos = new Vector2(grid.X, grid.Y);
+            if (!chest.IsOpened)
+            {
+                // A server chest identifies the room even if no decoration was matched.
+                if (entity.IsValid)
+                {
+                    RecordSupplyLocation(target, pos, render.TerrainHeight);
+                }
+
+                return;
+            }
+
             var key = $"opened|supplies|{(int)pos.X}|{(int)pos.Y}";
             if (target.ContainsKey(key))
             {
@@ -2522,7 +2623,7 @@ namespace Radar
 
             if (node.IsEstimate &&
                 this.trackedNodes.Any(pair => !pair.Value.IsEstimate && pair.Value.IconKey == RadarSettings.AbyssPitKey &&
-                    Vector2.DistanceSquared(pair.Value.GridPos, node.GridPos) <= 23f * 23f))
+                    AbyssScatter.IsSamePit(pair.Value.GridPos, node.GridPos)))
             {
                 return null;
             }
@@ -2538,9 +2639,10 @@ namespace Radar
 
         internal static string? SpiritIconKey(string path)
         {
-            // Match the base name before @level, excluding PossesedDaemon variants.
+            // RabbitSacred_ retains the underscore in preloads and before @level on entities.
+            // Match the remaining name exactly to exclude PossesedDaemon variants.
             var level = path.IndexOf('@');
-            var basePath = level < 0 ? path.AsSpan() : path.AsSpan(0, level);
+            var basePath = (level < 0 ? path.AsSpan() : path.AsSpan(0, level)).TrimEnd('_');
             foreach (var (spiritPath, key) in RadarSettings.AzmeriSpiritPathMap)
             {
                 if (basePath.SequenceEqual(spiritPath.AsSpan()))
@@ -2606,10 +2708,12 @@ namespace Radar
                     }
                 }
             }
+            var content = this.mapContent;
+            var camp = content.ShouldCheckBreachRooms(now) ? new ConcurrentBag<Vector2>() : null;
             // Reading animated models for hundreds of generic decorations is more expensive
             // than classifying by entity path. Retry periodically as the area loads.
             SupplyRooms? rooms = null;
-            if (suppliesEnabled && now >= this.nextSupplyScanTime)
+            if (camp != null || (suppliesEnabled && now >= this.nextSupplyScanTime))
             {
                 this.nextSupplyScanTime = now + 5000;
                 rooms = new SupplyRooms();
@@ -2623,9 +2727,7 @@ namespace Radar
             }
 
             var areaHash = areaInstance.AreaHash;
-            var content = this.mapContent;
             const string doodad = "Metadata/MiscellaneousObjects/Doodad";
-            var camp = content.ShouldCheckCamps(now) ? new ConcurrentBag<Vector2>() : null;
 
             var walls = content.NeedsStrongholdScan ? new ConcurrentBag<Vector2>() : null;
 
@@ -2745,7 +2847,7 @@ namespace Radar
 
                         if (category == "supplies")
                         {
-                            ObserveSupplyOpening(target, entity, r);
+                            ObserveSupplyChest(target, entity, r);
                             return;
                         }
 
@@ -2753,11 +2855,14 @@ namespace Radar
                         var k = $"{category}|{iconKey}|{(int)gridPos.X}|{(int)gridPos.Y}";
                         target[k] = new TrackedNode(gridPos, r.TerrainHeight, category, iconKey);
                     });
+                rooms?.Find((pos, height) => RecordSupplyLocation(target, pos, height));
                 if (areaHash == areaInstance.AreaHash && ReferenceEquals(target, this.trackedNodes))
                 {
                     if (camp != null)
                     {
-                        content.ExcludeCamps(camp);
+                        // Opened crates still identify their room even after their icons disappear.
+                        content.ExcludeNonBreachRooms(camp, target.Where(pair => pair.Value.Category == "supplies")
+                            .Select(pair => pair.Value.GridPos));
                     }
 
                     if (walls != null)
@@ -2768,7 +2873,6 @@ namespace Radar
                     this.sleepingMarkers = markers.ToArray();
                 }
 
-                rooms?.Find((pos, height) => RecordSupplyLocation(target, pos, height));
                 if (scatter != null && ReferenceEquals(target, this.trackedNodes) && ReferenceEquals(scatter, this.abyssScatter))
                 {
                     var targets = scatter.Targets(areaInstance.GridWalkableData, areaInstance.TerrainMetadata.BytesPerRow);
@@ -2818,7 +2922,7 @@ namespace Radar
         }
 
         /// <summary>
-        /// Whether a cached Abyss crack has been reached. Abyss entities can disappear
+        /// Whether a cached Abyss crack or pit estimate has been reached. Abyss entities can disappear
         /// while their tracked nodes intentionally remain cached, so this uses the node's stable
         /// position key and the per-area reached set to keep both its icon and path retired after
         /// leaving and returning to the same map instance.
@@ -2955,6 +3059,13 @@ namespace Radar
             this.observedAreaInstanceAddress = instance.Address;
             this.observedAreaHash = instance.AreaHash;
             this.currentAreaName = Core.States.InGameStateObject.CurrentWorldInstance.AreaDetails.Id;
+            if (this.UsesSquareBossArena &&
+                instance.TgtTilesLocations.TryGetValue(ForcedBlankTile, out var blanks) &&
+                FindSquareBossArena(blanks) is { } center &&
+                LineWalker.IsWalkable(instance.GridWalkableData, instance.TerrainMetadata.BytesPerRow, (int)center.X, (int)center.Y))
+            {
+                this.squareBossArena = [center];
+            }
             this.Settings.ImportantTgts.TryGetValue(this.currentAreaName, out var defaults);
             this.entityPois = new(defaults);
             this.SwitchReachedPathsToCurrentArea();
@@ -3318,6 +3429,7 @@ namespace Radar
             this.tileIconPathSnapshot.Clear();
             this.RemoveMapTexture();
             this.currentAreaName = string.Empty;
+            this.squareBossArena = null;
             this.entityPois = new(null);
             this.observedAreaInstanceAddress = IntPtr.Zero;
             this.observedAreaHash = string.Empty;

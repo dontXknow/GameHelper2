@@ -106,6 +106,8 @@
   "template.rarity": "Seltenheit",
   "template.shape_shifted": "Der Spieler hat seine Form in Dämon/Wolf/etc. verändert.",
   "template.stationary_for": "durchgehend für mindestens",
+  "template.glory_empty": "Rüste eine Fertigkeit aus, die Ruhm benötigt.",
+  "template.glory_ready": "Genug Ruhm vorhanden",
   "template.skill": "Fähigkeit",
   "template.status_compare.tooltip": "Was zu vergleichen ist. {0} reicht von 0 bis 100, wobei 0 bedeutet, dass der Buff bald abläuft, und 100 bedeutet, dass er gerade angewendet wurde",
   "template.status_effect.tooltip": "Wähle oben einen aktuell aktiven Effekt aus oder gib seinen internen Namen manuell ein. Die aktuellen Werte zeigen die verfügbaren Vergleiche.",

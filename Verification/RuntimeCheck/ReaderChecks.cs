@@ -187,11 +187,15 @@ namespace RuntimeCheck
             }
             var resolveGrid = lootType.GetMethod("ResolveVisibleGrid", HiddenInstance)!.CreateDelegate<ResolveGrid>(loot);
             var tryChildren = lootType.GetMethod("TryGetVisibleChildren", HiddenInstance)!.CreateDelegate<GetVisibleChildren>(loot);
-            var hasValidTile = lootType.GetMethod("HasValidOfferTile", HiddenInstance)!.CreateDelegate<Func<IntPtr[], bool>>(loot);
+            // 3.1.1 uses the same per-tile check for Ritual, the shop and War Spoils.
+            // Keep the fixture independent of the live window scale used for drawing.
+            var validateTile = lootType.GetMethod("HasValidItemPointer", HiddenInstance)
+                ?? throw new MissingMethodException(lootType.FullName, "HasValidItemPointer");
+            var hasValidItem = validateTile.CreateDelegate<Func<IntPtr, bool>>(loot);
             bool HasRewardGrid()
             {
                 var grid = resolveGrid(uiRoot, ritualPath);
-                return grid == rewardGrid && tryChildren(grid, out var tiles) && hasValidTile(tiles);
+                return grid == rewardGrid && tryChildren(grid, out var tiles) && tiles.Any(hasValidItem);
             }
 
             if (!HasRewardGrid()) { throw new InvalidDataException("Valid Ritual grid was not found after skipping a placeholder."); }

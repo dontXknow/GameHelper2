@@ -64,8 +64,11 @@ dotnet run --project Verification/RuntimeCheck/RuntimeCheck.csproj -c Release --
 
 This loads core/plugin types, checks that each plugin exposes one sealed core,
 deserializes the existing AHK settings when present, and compiles their distinct
-expressions without evaluating them. It also compiles a cursor-distance query
-and a friendly-monster buff query. A fresh build uses default AHK settings.
+expressions without evaluating them. It also compiles nine compatibility
+expressions for monster queries, skill selection, movement, key state, Barrage,
+Glory and legacy buff IDs. A synthetic buff dictionary checks that literal
+names take precedence over a two-digit suffix fallback and that missing names
+stay absent. A fresh build uses default AHK settings.
 It also checks profile/input-priority round trips and transforms a copy of the
 apphost to verify launcher resource handling. The transformed EXE is not run.
 

@@ -154,12 +154,44 @@ namespace RuntimeCheck
                 checkedExpressions++;
             }
             results.Add($"{(hasStoredSettings ? "Stored" : "Default")} settings deserialize and {checkedExpressions} distinct expressions compile; expressions were not executed");
-            foreach (var expression in new[] { "Monsters().Any(DistanceToCursor < 100)", "FriendlyMonsters.Any(Buffs.Has(\"test\"))" })
+            foreach (var expression in new[]
+            {
+                "Monsters().Any(DistanceToCursor < 100)",
+                "FriendlyMonsters.Any(Buffs.Has(\"test\"))",
+                "PlayerSkillIsUseable.Contains(\"test\")",
+                "!PlayerIsMoving && PlayerStationarySeconds >= 0.25",
+                "!IsKeyDownForAction(VK.RBUTTON)",
+                "ShouldUseBarrage(1)",
+                "GloryReady(\"test\")",
+                "GloryCurrent(\"test\") >= 1",
+                "PlayerBuffs.Has(\"test_79\") && PlayerBuffs[\"test_79\"].Charges > 0",
+            })
             {
                 var condition = Activator.CreateInstance(conditionType, expression);
-                if (function.GetValue(condition) == null) { throw new InvalidDataException($"Monster query failed: {expression}: {error.GetValue(condition)}"); }
+                if (function.GetValue(condition) == null) { throw new InvalidDataException($"Compatibility check failed: {expression}: {error.GetValue(condition)}"); }
             }
-            results.Add("Hostile and friendly per-monster queries compile without evaluating rules");
+            results.Add("Nine compatibility expressions compile without evaluating rules (monsters, skills, movement, keys, Barrage, Glory, legacy buffs)");
+
+            var buffType = ahk.GetType("AutoHotKeyTrigger.ProfileManager.DynamicConditions.BuffDictionary", true)!;
+            var effects = new Dictionary<string, StatusEffectStruct>
+            {
+                ["test"] = new() { Charges = 4 },
+                ["test_A4"] = new() { Charges = 2 },
+            };
+            var dictionary = Activator.CreateInstance(buffType, effects)!;
+            var has = buffType.GetMethod("Has")!.CreateDelegate<Func<string, bool>>(dictionary);
+            int Charges(string key)
+            {
+                var effect = buffType.GetProperty("Item")!.GetValue(dictionary, new object[] { key })!;
+                return (int)effect.GetType().GetProperty("Charges")!.GetValue(effect)!;
+            }
+
+            if (!has("test_79") || Charges("test_79") != 4 || !has("test_A4") || Charges("test_A4") != 2 ||
+                has("test_ZZ") || has("missing_79") || Charges("missing_79") != 0)
+            {
+                throw new InvalidDataException("Failed legacy buff fallback or literal-name precedence.");
+            }
+            results.Add("Legacy buff suffixes resolve, exact names take priority, missing buffs stay absent");
             var roundTrip = JObject.Parse(JsonConvert.SerializeObject(settings));
             foreach (var key in new[] { "PrioritizeManualInput", "ManualInputGraceSeconds", "CurrentProfile" })
             {
